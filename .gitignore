@@ -251,3 +251,6 @@ data/
 # выводы скриптов (us_*.txt) содержат данные игры
 us_*.txt
 result*.txt
+
+__pycache__/
+*.pyc
