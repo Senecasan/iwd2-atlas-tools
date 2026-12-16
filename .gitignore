@@ -221,3 +221,33 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# ---- IWD2 Atlas: игровые данные и производные НЕ публикуются ----
+*.db
+*.sqlite
+*.bak*
+*.tlk
+*.bif
+*.key
+*.dlg
+*.cre
+*.itm
+*.spl
+*.are
+*.bcs
+*.sto
+*.wed
+*.bam
+*.mos
+*.tis
+*.csv
+spec_export/
+spec_export_old*/
+IWD2_Atlas_Raw/
+IWD2_Atlas_Backups/
+weidu_external/
+override/
+data/
+# выводы скриптов (us_*.txt) содержат данные игры
+us_*.txt
+result*.txt

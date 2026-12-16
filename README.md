@@ -1,2 +1,30 @@
 # iwd2-atlas-tools
-Read-only tools and WeiDU mods for building a modder's knowledge base of IWD2:EE (ReBuild). No game data.
+
+Read-only инструменты и WeiDU-моды (`US_*`) для построения «цифровой модели» Icewind Dale 2 Enhanced Edition (ReBuild by Foxx, IWD2EE 3.4.2): структурированной базы для модмейкеров, из которой по теме («лес», «лечебные зелья», «квест X») можно получить полный контекст: области, существа, предметы, NPC, переменные, триггеры, связи и правила движка.
+
+**Данные игры в репозиторий не входят** (только код, схема и документация). Базы `atlas.db` / `atlas_links.db` строятся локально из вашей собственной установки игры скриптами из `scripts/`.
+
+Проект личный, некоммерческий, фанатский. IWD2, IWD2:EE и ReBuild принадлежат их правообладателям и авторам.
+
+## Три слоя
+1. **Данные** — `atlas.db`: области, существа, предметы, диалоги, спеллы, магазины, граф.
+2. **Связи** — `atlas_links.db`: ссылки скриптов, переменных, диалогов, RT-таблиц, слоёв ресурсов, IEex.
+3. **Правила движка** — [`docs/engine_semantics_registry.md`](docs/engine_semantics_registry.md).
+
+Цель и приёмка — [`docs/goal_digital_model_product_2026-12-16.md`](docs/goal_digital_model_product_2026-12-16.md).
+
+## Метки достоверности
+`[F]` факт из файла · `[V]` проверено в игре · `[I]` вывод · `[H]` гипотеза · `[?]` неизвестно. Уровни доверия T1–T5 — в `docs/status_findings_trust_levels_2026-12-14.md`.
+
+## Структура
+- `docs/` — реестр правил движка, план аудита, уровни доверия, цель
+- `schema/` — схемы БД (`us_schema.txt`, `us_schema.py` выводит их)
+- `scripts/` — парсеры (`01…`, `50…`) и read-only проверки (`us_*.py`)
+- `mods/` — WeiDU-компоненты `US_*` (TP2/D/BAF/TRA)
+
+## Запуск (Windows, `py`)
+```
+py scripts\us_binref.py "C:\Games\Icewind Dale 2 (ReBuild)" out.txt NAME1 NAME2
+py scripts\us_schema.py out.txt
+```
+Все `us_*` скрипты читают данные и ничего не изменяют в игре. Изменения игры — только через обратимые компоненты `US_*` WeiDU с резервной копией.
