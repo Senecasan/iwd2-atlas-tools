@@ -1,0 +1,552 @@
+# Справочник триггеров и действий (по IDS и BAF)
+ 
+Источник: `1_tables/TRIGGER.IDS` (217 записей), `ACTION.IDS` (297), 2 680 BAF (`2_logic`, 2680 шт.). Метки: [F] факт из файла, [I] вывод, [H] гипотеза, [?] неизвестно.
+Статистика «Исп. в BAF» считалась по блокам: имена в `IF…THEN` — триггеры, в `RESPONSE` — действия. «US*» — файлы BAF с префиксом US (EE-мод, слой override).
+ 
+## Выводы
+- [F] Каждый триггер и действие, встреченные в BAF, описаны в IDS. Неописанных нет.
+- [F] Присланные вами копии 12 IDS (TRIGGER, ACTION, INSTANT, STATS, SPLSTATE, STATE, REALDMG, REALSLOT, ANIMATE, DIFFLEVL, attstyle, USONHITI) побайтно совпадают с экспортом.
+- [F] Не используются ни в одном BAF: 79 из 217 триггеров и 107 из 297 действий. Это не доказывает, что они не работают: их вызывают DLG, CRE и ARE, которые мы не читаем [I].
+- [F] Самые частые триггеры: `global` (13216), `globaltimernotexpired` (13014), `statecheck` (11030), `see` (9258), `levelinclassgt` (7203), `or` (6927), `checkspellstate` (5144), `checkstat` (4412).
+- [F] Самые частые действия: `setglobaltimer` (14877), `waitanimation` (12926), `setglobal` (10177), `continue` (5325), `actionoverride` (4192), `spellnodecres` (2439), `spell` (2170), `reallyforcespell` (1972).
+ 
+## Расширения EE/IEex
+Без ванильного IWD2 `TRIGGER.IDS`/`ACTION.IDS` отделить расширения нельзя. Что можно сказать по файлам:
+- [F] `IEex_LuaTrigger(S:Chunk*)` (0x40F9) и `IEex_Lua(S:Chunk*)` (326) — запуск Lua из BAF; имя говорит о происхождении из IEex.
+- [F] `Components-IWD2EE.txt`, ядро: «several new opcodes … run Lua code in-game via the console or various hooks (and some of the new opcodes can call custom Lua functions)».
+- [?] Какие именно записи в хвосте TRIGGER.IDS и ACTION.IDS добавлены EE, неизвестно: нужны ванильные IDS.
+- [H] Опкоды EE видны в `SPLSTATE.IDS`: записи `ME_*` (181–246) и `EX_CALL_ACTION_HOOK_FUNCTION`/`EX_CALL_MUTATOR_FUNCTION` (250–251). Их роль нужно проверить по документации IEex.
+- [F] В `STATS.IDS` запись 107 называется `STATSABOVETHISNUMBERCANONLYBEACCESSEDINLUA`: статы выше неё доступны только из Lua.
+- [F] `STATE.IDS`: `EX_NO_DIALOGUE` = 0x80103FFF. `USONHITI.IDS` — свой список (ALL, SPIRITCALLER, SPIRITCALLER_HOF, FIST).
+ 
+## Аномалии IDS
+- [F] Заголовок `TRIGGER.IDS` — `slo188` (не число записей), у `ACTION.IDS` — `267`, хотя последний ID = 326.
+- [F] Дубли ID в ACTION.IDS: 31: Spell/SpellRES, 95: SpellPoint/SpellPointRES, 97: UseItemPoint/UseItemPointSlot, 113: ForceSpell/ForceSpellRES, 114: ForceSpellPoint/ForceSpellPointRES, 160: ApplySpell/ApplySpellRES, 181: ReallyForceSpell/ReallyForceSpellRES, 191: SpellNoDec/SpellNoDecRES, 192: SpellPointNoDec/SpellPointNoDecRES. Большинство — пары «по ID / по RESREF» (`…RES`); исключение — `UseItemPoint`/`UseItemPointSlot` (97).
+- [F] Опечатки: `SummoningLimitGT(0:Object*,…)`, `BashDoor(0:Object)`.
+- [F] Расхождение сигнатуры: `IncrementChapter` — `S:RESREF*` в ACTION.IDS и `I:STRREF*` в INSTANT.IDS [F: оба файла]. Нужно сверить с IESDP [H].
+- [F] `0x4031` — и `HaveSpell`, и `HaveSpellRES`; `0x4039` — `NumTimesTalkedTo` и `NumberOfTimesTalkedTo`.
+ 
+## Триггеры
+ 
+| ID | Имя | Параметры | Исп. в BAF | из них US* | Пометка |
+|---|---|---|---:|---:|---|
+| 0x0001 | `Acquired` | `S:ResRef*` | 0 | 0 |  |
+| 0x0002 | `AttackedBy` | `O:Object*,I:Style*ATTSTYLE` | 504 | 23 |  |
+| 0x0003 | `Help` | `O:Object*` | 4 | 0 |  |
+| 0x0004 | `Joins` | `O:Object*` | 0 | 0 |  |
+| 0x0005 | `Leaves` | `O:Object*` | 0 | 0 |  |
+| 0x0006 | `ReceivedOrder` | `O:Object*,I:Order ID*` | 0 | 0 |  |
+| 0x0007 | `Said` | `O:Object*,I:Dialog ID*` | 0 | 0 |  |
+| 0x0008 | `TurnedBy` | `O:Object*` | 0 | 0 |  |
+| 0x0009 | `Unusable` | `S:ResRef*` | 0 | 0 |  |
+| 0x400A | `Alignment` | `O:Object*,I:Alignment*ALIGNMNT` | 90 | 5 |  |
+| 0x400B | `Allegiance` | `O:Object*,I:Allegience*EA` | 1975 | 460 |  |
+| 0x400C | `Class` | `O:Object*,I:Class*Class` | 70 | 0 |  |
+| 0x400D | `Exists` | `O:Object*` | 234 | 3 |  |
+| 0x400E | `General` | `O:Object*,I:General*General` | 1610 | 170 |  |
+| 0x400F | `Global` | `S:Name*,S:Area*,I:Value*` | 13216 | 566 |  |
+| 0x4010 | `HP` | `O:Object*,I:Hit Points*` | 20 | 0 |  |
+| 0x4011 | `HPGT` | `O:Object*,I:Hit Points*` | 38 | 0 |  |
+| 0x4012 | `HPLT` | `O:Object*,I:Hit Points*` | 205 | 18 |  |
+| 0x4013 | `LOS` | `O:Object*,I:Range*` | 39 | 7 |  |
+| 0x4014 | `Morale` | `O:Object*,I:Morale*` | 0 | 0 |  |
+| 0x4015 | `MoraleGT` | `O:Object*,I:Morale*` | 0 | 0 |  |
+| 0x4016 | `MoraleLT` | `O:Object*,I:Morale*` | 0 | 0 |  |
+| 0x4017 | `Race` | `O:Object*,I:Race*Race` | 406 | 42 |  |
+| 0x4018 | `Range` | `O:Object*,I:Range*,I:diffmode*diffmode` | 2942 | 219 |  |
+| 0x4019 | `Reputation` | `O:Object*,I:Reputation*` | 0 | 0 |  |
+| 0x401A | `ReputationGT` | `O:Object*,I:Reputation*` | 0 | 0 |  |
+| 0x401B | `ReputationLT` | `O:Object*,I:Reputation*` | 0 | 0 |  |
+| 0x401C | `See` | `O:Object*,I:SeeDead*` | 9258 | 893 |  |
+| 0x401D | `Specifics` | `O:Object*,I:Specifics*Specific` | 19 | 0 |  |
+| 0x401E | `Time` | `I:Time*Time` | 0 | 0 |  |
+| 0x401F | `TimeOfDay` | `I:Time Of Day*TimeODay` | 13 | 0 |  |
+| 0x0020 | `HitBy` | `O:Object*,I:DameType*Damages` | 115 | 2 |  |
+| 0x0021 | `HotKey` | `I:Key*HotKey` | 0 | 0 |  |
+| 0x0022 | `TimerExpired` | `I:ID*` | 4 | 0 |  |
+| 0x4023 | `True` | `` | 1436 | 206 |  |
+| 0x0024 | `Trigger` | `I:TriggerNum*` | 7 | 0 |  |
+| 0x0025 | `Die` | `` | 0 | 0 |  |
+| 0x0026 | `TargetUnreachable` | `O:Object*` | 57 | 0 |  |
+| 0x4027 | `Delay` | `I:Delay*` | 0 | 0 |  |
+| 0x4028 | `NumCreature` | `O:Object*,I:Number*` | 0 | 0 |  |
+| 0x4029 | `NumCreatureLT` | `O:Object*,I:Number*` | 1 | 0 |  |
+| 0x402A | `NumCreatureGT` | `O:Object*,I:Number*` | 7 | 0 |  |
+| 0x402B | `ActionListEmpty` | `` | 694 | 2 |  |
+| 0x402C | `HPPercent` | `O:Object*,I:Hit Points*` | 46 | 0 |  |
+| 0x402D | `HPPercentLT` | `O:Object*,I:Hit Points*` | 420 | 31 |  |
+| 0x402E | `HPPercentGT` | `O:Object*,I:Hit Points*` | 98 | 2 |  |
+| 0x002F | `Heard` | `O:Object*,I:ID*` | 69 | 0 |  |
+| 0x4030 | `False` | `` | 57 | 21 |  |
+| 0x4031 | `HaveSpell` | `I:Spell*Spell` | 2117 | 199 |  |
+| 0x4031 | `HaveSpellRES` | `S:Spell*` | 121 | 31 |  |
+| 0x4032 | `HaveAnySpells` | `` | 6 | 0 |  |
+| 0x0033 | `BecameVisible` | `` | 0 | 0 |  |
+| 0x4034 | `GlobalGT` | `S:Name*,S:Area*,I:Value*` | 1618 | 95 |  |
+| 0x4035 | `GlobalLT` | `S:Name*,S:Area*,I:Value*` | 264 | 35 |  |
+| 0x0036 | `OnCreation` | `` | 292 | 1 |  |
+| 0x4037 | `StateCheck` | `O:Object*,I:State*State` | 11030 | 1174 |  |
+| 0x4038 | `NotStateCheck` | `O:Object*,I:State*State` | 0 | 0 |  |
+| 0x4039 | `NumTimesTalkedTo` | `I:Num*` | 99 | 5 |  |
+| 0x403A | `NumTimesTalkedToGT` | `I:Num*` | 17 | 1 |  |
+| 0x403B | `NumTimesTalkedToLT` | `I:Num*` | 1 | 0 |  |
+| 0x403C | `Reaction` | `O:Object*,I:Value*Reaction` | 0 | 0 |  |
+| 0x403D | `ReactionGT` | `O:Object*,I:Value*Reaction` | 0 | 0 |  |
+| 0x403E | `ReactionLT` | `O:Object*,I:Value*Reaction` | 0 | 0 |  |
+| 0x403F | `GlobalTimerExact` | `S:Name*,S:Area*` | 0 | 0 |  |
+| 0x4040 | `GlobalTimerExpired` | `S:Name*,S:Area*` | 260 | 0 |  |
+| 0x4041 | `GlobalTimerNotExpired` | `S:Name*,S:Area*` | 13014 | 1246 |  |
+| 0x4042 | `PartyHasItem` | `S:Item*` | 59 | 21 |  |
+| 0x4043 | `InParty` | `O:Object*` | 303 | 225 |  |
+| 0x4044 | `CheckStat` | `O:Object*,I:Value*,I:StatNum*Stats` | 4412 | 396 |  |
+| 0x4045 | `CheckStatGT` | `O:Object*,I:Value*,I:StatNum*Stats` | 192 | 32 |  |
+| 0x4046 | `CheckStatLT` | `O:Object*,I:Value*,I:StatNum*Stats` | 1021 | 95 |  |
+| 0x4047 | `RandomNum` | `I:Range*,I:Value*` | 56 | 0 |  |
+| 0x4048 | `RandomNumGT` | `I:Range*,I:Value*` | 1 | 1 |  |
+| 0x4049 | `RandomNumLT` | `I:Range*,I:Value*` | 3 | 0 |  |
+| 0x004A | `Died` | `O:Object*` | 3 | 0 |  |
+| 0x004B | `Killed` | `O:Object*` | 0 | 0 |  |
+| 0x004C | `Entered` | `O:Object*` | 288 | 14 |  |
+| 0x404D | `Gender` | `O:Object*,I:Sex*Gender` | 0 | 0 |  |
+| 0x404E | `PartyGold` | `I:Amount*` | 0 | 0 |  |
+| 0x404F | `PartyGoldGT` | `I:Amount*` | 0 | 0 |  |
+| 0x4050 | `PartyGoldLT` | `I:Amount*` | 0 | 0 |  |
+| 0x4051 | `Dead` | `O:Object*` | 1893 | 36 |  |
+| 0x0052 | `Opened` | `O:Object*` | 160 | 13 |  |
+| 0x0053 | `Closed` | `O:Object*` | 7 | 0 |  |
+| 0x0054 | `Detected` | `O:Object*` | 0 | 0 |  |
+| 0x0055 | `Reset` | `O:Object*` | 0 | 0 |  |
+| 0x0056 | `Disarmed` | `O:Object*` | 0 | 0 |  |
+| 0x0057 | `Unlocked` | `O:Object*` | 0 | 0 |  |
+| 0x4058 | `HaveUsableWeaponEquipped` | `` | 0 | 0 |  |
+| 0x4059 | `NumTimesInteracted` | `I:NPC*NPC,I:Num*` | 0 | 0 |  |
+| 0x405A | `NumTimesInteractedGT` | `I:NPC*NPC,I:Num*` | 0 | 0 |  |
+| 0x405B | `NumTimesInteractedLT` | `I:NPC*NPC,I:Num*` | 0 | 0 |  |
+| 0x005C | `BreakingPoint` | `` | 0 | 0 |  |
+| 0x005D | `PickPocketFailed` | `O:Object*` | 4 | 4 |  |
+| 0x005E | `StealFailed` | `O:Object*` | 0 | 0 |  |
+| 0x005F | `DisarmFailed` | `O:Object*` | 3 | 0 |  |
+| 0x0060 | `PickLockFailed` | `O:Object*` | 12 | 0 |  |
+| 0x4061 | `HasItem` | `S:ResRef*,O:Object*` | 571 | 25 |  |
+| 0x4062 | `InteractingWith` | `O:Object*` | 0 | 0 |  |
+| 0x4063 | `InWeaponRange` | `O:Object*` | 6 | 0 |  |
+| 0x4064 | `HasWeaponEquiped` | `O:Object*` | 9 | 0 |  |
+| 0x4065 | `Happiness` | `O:Object*,I:Amount*Happy` | 0 | 0 |  |
+| 0x4066 | `HappinessGT` | `O:Object*,I:Amount*Happy` | 0 | 0 |  |
+| 0x4067 | `HappinessLT` | `O:Object*,I:Amount*Happy` | 0 | 0 |  |
+| 0x4068 | `TimeGT` | `I:Time*Time` | 9 | 0 |  |
+| 0x4069 | `TimeLT` | `I:Time*Time` | 9 | 0 |  |
+| 0x406A | `NumInParty` | `I:Num*` | 24 | 0 |  |
+| 0x406B | `NumInPartyGT` | `I:Num*` | 13 | 0 |  |
+| 0x406C | `NumInPartyLT` | `I:Num*` | 11 | 0 |  |
+| 0x406D | `UnselectableVariable` | `I:Num*` | 0 | 0 |  |
+| 0x406E | `UnselectableVariableGT` | `I:Num*` | 0 | 0 |  |
+| 0x406F | `UnselectableVariableLT` | `I:Num*` | 0 | 0 |  |
+| 0x0070 | `Clicked` | `O:Object*` | 270 | 0 |  |
+| 0x4039 | `NumberOfTimesTalkedTo` | `I:Num*` | 0 | 0 |  |
+| 0x4071 | `NumDead` | `S:Name*,I:Num*` | 0 | 0 |  |
+| 0x4072 | `NumDeadGT` | `S:Name*,I:Num*` | 0 | 0 |  |
+| 0x4073 | `NumDeadLT` | `S:Name*,I:Num*` | 0 | 0 |  |
+| 0x4074 | `Detect` | `O:Object*` | 86 | 2 |  |
+| 0x4075 | `Contains` | `S:ResRef*,O:Object*` | 8 | 0 |  |
+| 0x4076 | `OpenState` | `O:Object*,I:Open*BOOLEAN` | 518 | 0 |  |
+| 0x4077 | `NumItems` | `S:ResRef*,O:Object*,I:Num*` | 5 | 0 |  |
+| 0x4078 | `NumItemsGT` | `S:ResRef*,O:Object*,I:Num*` | 1 | 0 |  |
+| 0x4079 | `NumItemsLT` | `S:ResRef*,O:Object*,I:Num*` | 72 | 0 |  |
+| 0x407A | `NumItemsParty` | `S:ResRef*,I:Num*` | 0 | 0 |  |
+| 0x407B | `NumItemsPartyGT` | `S:ResRef*,I:Num*` | 0 | 0 |  |
+| 0x407C | `NumItemsPartyLT` | `S:ResRef*,I:Num*` | 0 | 0 |  |
+| 0x407D | `IsOverMe` | `O:Object*` | 99 | 0 |  |
+| 0x4089 | `Or` | `I:NumberOfOrs*` | 6927 | 679 |  |
+| 0x4094 | `Level` | `O:Object*,I:Level*` | 30 | 0 |  |
+| 0x4095 | `LevelGT` | `O:Object*,I:Level*` | 304 | 48 |  |
+| 0x4096 | `LevelLT` | `O:Object*,I:Level*` | 146 | 18 |  |
+| 0x4097 | `TimerActive` | `I:TimerID*` | 1299 | 36 |  |
+| 0x4098 | `ClassEx` | `O:Object*,I:Class*Class` | 5 | 0 |  |
+| 0x4099 | `NearSavedLocation` | `I:Range*` | 316 | 0 |  |
+| 0x40A0 | `Internal` | `O:Object*,I:Index*,I:Value*` | 0 | 0 |  |
+| 0x40A1 | `InternalGT` | `O:Object*,I:Index*,I:Value*` | 40 | 0 |  |
+| 0x40A2 | `InternalLT` | `O:Object*,I:Index*,I:Value*` | 0 | 0 |  |
+| 0x40A3 | `School` | `O:Object*,I:School*School` | 0 | 0 |  |
+| 0x40A4 | `IsWeaponRanged` | `O:Object*` | 72 | 0 |  |
+| 0x40A5 | `BitGlobal` | `S:String1*,S:String2*,I:Value,I:Mode*BitMode` | 184 | 0 |  |
+| 0x40A6 | `GlobalBitGlobal` | `S:String1*,S:String2*,S:String3*,S:String4*,I:Mode*BitMode` | 0 | 0 |  |
+| 0x40A7 | `CreatureHidden` | `O:Object*` | 704 | 63 |  |
+| 0x40A8 | `HelpEX` | `O:Object*,I:Type*HelpType` | 2 | 0 |  |
+| 0x40A9 | `NearLocation` | `O:Object*,I:PointX*,I:PointY*,I:Range*` | 1847 | 0 |  |
+| 0x40AA | `CheckPartyLevel` | `I:Value` | 0 | 0 |  |
+| 0x40AB | `Difficulty` | `I:Level*DiffLevl,I:Mode*diffmode` | 12 | 1 |  |
+| 0x40AD | `CheckSpellState` | `O:Object*,I:State*splstate` | 5144 | 481 |  |
+| 0x40AE | `IsHeartOfFuryModeOn` | `` | 224 | 41 |  |
+| 0x40AF | `Sequence` | `O:Object*,I:Sequence*Sequence` | 160 | 0 |  |
+| 0x40B0 | `OnIsland` | `O:Object*` | 0 | 0 |  |
+| 0x40B1 | `ModalState` | `O:Object*,I:ModalState*Modal` | 11 | 0 |  |
+| 0x40B2 | `SummoningLimit` | `O:Object*,I:Number*` | 0 | 0 |  |
+| 0x40B3 | `SummoningLimitGT` | `0:Object*,I:Number*` | 0 | 0 | опечатка в IDS: «0:» вместо «O:» |
+| 0x40B4 | `SummoningLimitLT` | `O:Object*,I:Number*` | 0 | 0 |  |
+| 0x40B5 | `TotalItemCnt` | `O:Object*,I:Number*` | 0 | 0 |  |
+| 0x40B6 | `TotalItemCntGT` | `O:Object*,I:Number*` | 6 | 1 |  |
+| 0x40B7 | `TotalItemCntLT` | `O:Object*,I:Number*` | 0 | 0 |  |
+| 0x40B8 | `PartyLevelVS` | `O:Object*` | 0 | 0 |  |
+| 0x40B9 | `PartyLevelVSGT` | `O:Object*` | 1 | 0 |  |
+| 0x40C0 | `PartyLevelVSLT` | `O:Object*` | 0 | 0 |  |
+| 0x40C1 | `TotalItemCntExclude` | `S:Resref*,O:Object*,I:Num*` | 1 | 0 |  |
+| 0x40C2 | `TotalItemCntExcludeGT` | `S:ResRef*,O:Object*,I:Num*` | 0 | 0 |  |
+| 0x40C3 | `TotalItemCntExcludeLT` | `S:ResRef*,O:Object*,I:Num*` | 0 | 0 |  |
+| 0x40C4 | `CheckPartyAverageLevel` | `I:Level*,I:Diffmode*diffmode` | 6 | 0 |  |
+| 0x40C5 | `ItemIsIdentified` | `S:ResRef*,O:Object*` | 18 | 0 |  |
+| 0x40C6 | `NearbyDialog` | `S:DialogFileName*,I:SeeJakeAboutThis*` | 0 | 0 |  |
+| 0x40C7 | `CheckAreaDiffLevel` | `I:Level*` | 70 | 0 |  |
+| 0x40C8 | `HasInnateAbility` | `S:InateAbility*,O:Object*` | 0 | 0 |  |
+| 0x40C9 | `TriggerSetGlobal` | `S:Name*,S:Area*,I:Value*` | 0 | 0 |  |
+| 0x40CC | `NumCreaturesGTMyLevel` | `O:SearchSpec*,I:DoHitDiceCheck*` | 1 | 0 |  |
+| 0x40CB | `NumCreaturesAtMyLevel` | `O:SearchSpec*,I:DoHitDiceCheck*` | 0 | 0 |  |
+| 0x40CA | `NumCreaturesLTMyLevel` | `O:SearchSpec*,I:DoHitDiceCheck*` | 2 | 0 |  |
+| 0x40CD | `SubRace` | `O:Object*,I:SubRace*SubRace` | 178 | 12 |  |
+| 0x40CE | `Kit` | `O:Object*,I:Kit*Kit` | 18 | 0 |  |
+| 0x40CF | `CurrentAreaIs` | `O:Object*,I:AreaNum*` | 463 | 179 |  |
+| 0x40D0 | `IsScriptName` | `S:ScriptName*,O:Object*` | 329 | 9 |  |
+| 0x40D1 | `EntirePartyOnMap` | `` | 42 | 0 |  |
+| 0x40D2 | `AreaRestDisabled` | `` | 18 | 0 |  |
+| 0x40D3 | `AnyPCOnMap` | `` | 3 | 0 |  |
+| 0x40D4 | `CheckDoorFlags` | `O:Object*,I:Flags*DoorFlag` | 156 | 1 |  |
+| 0x40D5 | `IsCreatureHiddenInShadows` | `O:Object*` | 64 | 0 |  |
+| 0x40D6 | `ChargeCount` | `S:Item*,O:Object*,I:Ability*,I:Number*,I:Operation*diffmode` | 1 | 0 |  |
+| 0x40D7 | `IsActive` | `O:Object*` | 52 | 3 |  |
+| 0x40D8 | `IsRotation` | `O:Object*,I:Direction*DIR` | 16 | 0 |  |
+| 0x40D9 | `IsFacingSavedRotation` | `O:Object*` | 6 | 0 |  |
+| 0x40DA | `Frame` | `O:Object*,I:StartFrame*,I:EndFrame*` | 2 | 0 |  |
+| 0x40DB | `HPLost` | `O:Object*,I:Hit Points*` | 3 | 0 |  |
+| 0x40DC | `HPLostGT` | `O:Object*,I:Hit Points*` | 214 | 0 |  |
+| 0x40DD | `HPLostLT` | `O:Object*,I:Hit Points*` | 0 | 0 |  |
+| 0x40DE | `FallenPaladin` | `O:Object*` | 0 | 0 |  |
+| 0x40DF | `IsAnimationID` | `O:Object*,I:AnimID*Animate` | 390 | 41 |  |
+| 0x40E0 | `IsMarkedSpell` | `I:Spell*Spell` | 103 | 0 |  |
+| 0x40E1 | `SetLastMarkedObject` | `O:Object*` | 35 | 0 |  |
+| 0x40E2 | `SetMarkedSpell` | `I:Spell*Spell` | 0 | 0 |  |
+| 0x40E3 | `GlobalTimerStarted` | `S:Name*,S:Area*` | 0 | 0 |  |
+| 0x40E4 | `IsTeamBitOn` | `I:TeamFlag*TeamBit` | 119 | 7 |  |
+| 0x40E5 | `IsPlayerNumber` | `O:Object*,I:Number*` | 30 | 0 |  |
+| 0x40E6 | `CheckSkill` | `O:Object*,I:Value*,I:SkillNum*Skills` | 0 | 0 |  |
+| 0x40E7 | `CheckSkillGT` | `O:Object*,I:Value*,I:SkillNum*Skills` | 24 | 0 |  |
+| 0x40E8 | `CheckSkillLT` | `O:Object*,I:Value*,I:SkillNum*Skills` | 0 | 0 |  |
+| 0x40E9 | `LevelInClass` | `O:Object*,I:Level,I:Class*Class` | 368 | 56 |  |
+| 0x40EA | `LevelInClassGT` | `O:Object*,I:Level,I:Class*Class` | 7203 | 616 |  |
+| 0x40EB | `LevelInClassLT` | `O:Object*,I:Level,I:Class*Class` | 1227 | 100 |  |
+| 0x40EC | `IsCreatureAreaFlag` | `O:Object*,I:Flag*CREAREFL` | 89 | 0 |  |
+| 0x40ED | `InTrap` | `O:Object*` | 7 | 0 |  |
+| 0x40EE | `IsExtendedNight` | `` | 21 | 0 |  |
+| 0x40EF | `InCutsceneMode` | `` | 273 | 188 |  |
+| 0x40F0 | `HasItemInSlot` | `S:Item*,O:Object*,I:Slot*SLOTS` | 3 | 0 |  |
+| 0x40F1 | `ForceMarkedSpell` | `I:Spell*Spell` | 99 | 0 |  |
+| 0x40F2 | `IsSpellTargetValid` | `O:Object*,I:Spell*Spell,I:Flags*SplCast` | 302 | 1 |  |
+| 0x40F3 | `IsFacingObject` | `O:Object*` | 0 | 0 |  |
+| 0x40F4 | `SetSpellTarget` | `O:Object*` | 99 | 0 |  |
+| 0x40F5 | `IsPathCriticalObject` | `O:Object*` | 12 | 1 |  |
+| 0x40F6 | `AnyPCSeesEnemy` | `` | 133 | 127 |  |
+| 0x40F7 | `PCInStore` | `` | 2 | 0 |  |
+| 0x40F8 | `OutOfAmmo` | `` | 2 | 0 |  |
+| 0x40F9 | `IEex_LuaTrigger` | `S:Chunk*` | 583 | 416 | IEex [F: имя] |
+ 
+## Действия
+ 
+| ID | Имя | Параметры | Исп. в BAF | из них US* | Пометка |
+|---|---|---|---:|---:|---|
+| 0 | `NoAction` | `` | 414 | 3 |  |
+| 1 | `ActionOverride` | `O:Actor*,A:Action*` | 4192 | 103 |  |
+| 2 | `AddWayPoint` | `P:WayPoint*` | 0 | 0 |  |
+| 3 | `Attack` | `O:Target*` | 18 | 2 |  |
+| 5 | `BackStab` | `O:Target*` | 2 | 0 |  |
+| 7 | `CreateCreature` | `S:NewObject*,S:ScriptName*,P:Location*,I:Face*` | 643 | 7 |  |
+| 8 | `Dialogue` | `O:Object*` | 312 | 158 |  |
+| 9 | `DropItem` | `S:Object*,P:Location*` | 2 | 0 |  |
+| 10 | `Enemy` | `` | 327 | 26 |  |
+| 11 | `EquipItem` | `S:Object*,I:EquipUnEquip*` | 53 | 0 |  |
+| 13 | `FindTraps` | `` | 0 | 0 |  |
+| 14 | `GetItem` | `S:Object*,O:Target*` | 0 | 0 |  |
+| 15 | `GiveItem` | `S:Object*,O:Target*` | 2 | 0 |  |
+| 16 | `GiveOrder` | `O:Object*,I:Order*` | 0 | 0 |  |
+| 17 | `Help` | `` | 17 | 0 |  |
+| 18 | `Hide` | `` | 33 | 0 |  |
+| 19 | `JoinParty` | `` | 2 | 2 |  |
+| 20 | `LayHands` | `O:Target*` | 1 | 0 |  |
+| 21 | `LeaveParty` | `` | 2 | 2 |  |
+| 22 | `MoveToObject` | `O:Target*` | 179 | 5 |  |
+| 23 | `MoveToPoint` | `P:Point*` | 731 | 0 |  |
+| 24 | `Panic` | `` | 7 | 0 |  |
+| 25 | `PickPockets` | `O:Target*` | 0 | 0 |  |
+| 26 | `PlaySound` | `S:Sound*` | 210 | 8 |  |
+| 27 | `ProtectPoint` | `P:Target*,I:Range*` | 0 | 0 |  |
+| 28 | `RemoveTraps` | `O:Trap*` | 0 | 0 |  |
+| 29 | `RunAwayFrom` | `O:Creature*,I:Time*` | 71 | 0 |  |
+| 30 | `SetGlobal` | `S:Name*,S:Area*,I:Value*` | 10177 | 701 |  |
+| 31 | `Spell` | `O:Target*,I:Spell*Spell` | 2170 | 200 |  |
+| 31 | `SpellRES` | `S:RES*,O:Target*` | 142 | 60 |  |
+| 33 | `Turn` | `` | 1 | 0 |  |
+| 34 | `UseItem` | `S:Object*,O:Target*` | 81 | 2 |  |
+| 36 | `Continue` | `` | 5325 | 37 |  |
+| 37 | `FollowPath` | `` | 0 | 0 |  |
+| 38 | `Swing` | `` | 0 | 0 |  |
+| 39 | `Recoil` | `` | 0 | 0 |  |
+| 40 | `PlayDead` | `I:Time*` | 6 | 0 |  |
+| 47 | `Formation` | `O:Leader*,P:Offset*` | 0 | 0 |  |
+| 48 | `JumpToPoint` | `P:Target*` | 308 | 32 |  |
+| 49 | `MoveViewPoint` | `P:Target*,I:ScrollSpeed*Scroll` | 182 | 7 |  |
+| 50 | `MoveViewObject` | `O:Target*,I:ScrollSpeed*Scroll` | 197 | 12 |  |
+| 51 | `ClickLButtonPoint` | `P:Target*,I:ScrollSpeed*Scroll` | 0 | 0 |  |
+| 52 | `ClickLButtonObject` | `O:Target*,I:ScrollSpeed*Scroll` | 0 | 0 |  |
+| 53 | `ClickRButtonPoint` | `P:Target*,I:ScrollSpeed*Scroll` | 0 | 0 |  |
+| 54 | `ClickRButtonObject` | `O:Target*,I:ScrollSpeed*Scroll` | 0 | 0 |  |
+| 55 | `DoubleClickLButtonPoint` | `P:Target*,I:ScrollSpeed*Scroll` | 0 | 0 |  |
+| 56 | `DoubleClickLButtonObject` | `O:Target*,I:ScrollSpeed*Scroll` | 0 | 0 |  |
+| 57 | `DoubleClickRButtonPoint` | `P:Target*,I:ScrollSpeed*Scroll` | 0 | 0 |  |
+| 58 | `DoubleClickRButtonObject` | `O:Target*,I:ScrollSpeed*Scroll` | 0 | 0 |  |
+| 59 | `MoveCursorPoint` | `P:Target*,I:ScrollSpeed*Scroll` | 0 | 0 |  |
+| 60 | `ChangeAIScript` | `S:ScriptFile*,I:Level*Scrlev` | 72 | 6 |  |
+| 61 | `StartTimer` | `I:ID*,I:Time*` | 640 | 0 |  |
+| 62 | `SendTrigger` | `O:Target*,I:TriggerNum*` | 4 | 0 |  |
+| 63 | `Wait` | `I:Time*` | 1940 | 60 |  |
+| 64 | `UndoExplore` | `` | 3 | 1 |  |
+| 65 | `Explore` | `` | 23 | 3 |  |
+| 66 | `DayNight` | `I:TimeOfDay*Time` | 16 | 0 |  |
+| 67 | `Weather` | `I:Weather*Weather` | 3 | 1 |  |
+| 68 | `CallLightning` | `O:Target*` | 0 | 0 |  |
+| 69 | `VEquip` | `I:item*` | 0 | 0 |  |
+| 70 | `NIDSpecial1` | `` | 0 | 0 |  |
+| 71 | `NIDSpecial2` | `` | 0 | 0 |  |
+| 72 | `NIDSpecial3` | `` | 0 | 0 |  |
+| 73 | `NIDSpecial4` | `` | 0 | 0 |  |
+| 74 | `NIDSpecial5` | `` | 0 | 0 |  |
+| 75 | `NIDSpecial6` | `` | 0 | 0 |  |
+| 76 | `NIDSpecial7` | `` | 0 | 0 |  |
+| 77 | `NIDSpecial8` | `` | 0 | 0 |  |
+| 78 | `NIDSpecial9` | `` | 0 | 0 |  |
+| 79 | `NIDSpecial10` | `` | 0 | 0 |  |
+| 80 | `NIDSpecial11` | `` | 0 | 0 |  |
+| 81 | `NIDSpecial12` | `` | 0 | 0 |  |
+| 82 | `CreateItem` | `S:ResRef*,I:Usage1*,I:Usage2*,I:Usage3*` | 81 | 1 |  |
+| 83 | `SmallWait` | `I:Time*` | 451 | 7 |  |
+| 84 | `Face` | `I:Direction*dir` | 370 | 15 |  |
+| 85 | `RandomWalk` | `` | 56 | 2 |  |
+| 86 | `SetInterrupt` | `I:State*Boolean` | 154 | 2 |  |
+| 87 | `ProtectObject` | `O:Target*,I:Range*` | 0 | 0 |  |
+| 88 | `Leader` | `P:Point*` | 0 | 0 |  |
+| 89 | `Follow` | `P:Point*` | 0 | 0 |  |
+| 90 | `MoveToPointNoRecticle` | `P:Point*` | 0 | 0 |  |
+| 91 | `LeaveArea` | `S:Area*,P:Point*,I:Face*` | 0 | 0 |  |
+| 92 | `SelectWeaponAbility` | `I:WeaponNum*Slots,I:AbilityNum*` | 130 | 15 |  |
+| 94 | `GroupAttack` | `O:Target*` | 0 | 0 |  |
+| 95 | `SpellPoint` | `P:Target*,I:Spell*Spell` | 27 | 0 |  |
+| 95 | `SpellPointRES` | `S:RES*,P:Target*` | 0 | 0 |  |
+| 96 | `Rest` | `` | 5 | 0 |  |
+| 97 | `UseItemPoint` | `S:Item,P:Target*,I:Ability*` | 1 | 0 |  |
+| 97 | `UseItemPointSlot` | `P:Target*,I:Slot*` | 0 | 0 |  |
+| 98 | `AttackNoSound` | `O:Target*` | 0 | 0 |  |
+| 100 | `RandomFly` | `` | 0 | 0 |  |
+| 102 | `MoraleSet` | `O:Target*,I:Morale*` | 7 | 0 |  |
+| 103 | `MoraleInc` | `O:Target*,I:Morale*` | 0 | 0 |  |
+| 104 | `MoraleDec` | `O:Target*,I:Morale*` | 5 | 0 |  |
+| 105 | `AttackOneRound` | `O:Target*` | 765 | 79 |  |
+| 106 | `Shout` | `I:ID*` | 93 | 0 |  |
+| 107 | `MoveToOffset` | `P:Offset*` | 0 | 0 |  |
+| 108 | `EscapeArea` | `` | 5 | 1 |  |
+| 109 | `IncrementGlobal` | `S:Name*,S:Area*,I:Value*` | 1532 | 67 |  |
+| 110 | `LeaveAreaLUA` | `S:Area*,S:Parchment*,P:Point*,I:Face*` | 73 | 6 |  |
+| 111 | `DestroySelf` | `` | 402 | 30 |  |
+| 112 | `UseContainer` | `` | 0 | 0 |  |
+| 113 | `ForceSpell` | `O:Target,I:Spell*Spell` | 263 | 2 |  |
+| 113 | `ForceSpellRES` | `S:RES*,O:Target*` | 1064 | 83 |  |
+| 114 | `ForceSpellPoint` | `P:Target,I:Spell*Spell` | 121 | 2 |  |
+| 114 | `ForceSpellPointRES` | `S:RES*,P:Target*` | 2 | 1 |  |
+| 115 | `SetGlobalTimer` | `S:Name*,S:Area*,I:Time*GTimes` | 14877 | 1273 |  |
+| 116 | `TakePartyItem` | `S:Item*` | 9 | 0 |  |
+| 117 | `TakePartyGold` | `I:Amount*` | 0 | 0 |  |
+| 118 | `GivePartyGold` | `I:Amount*` | 0 | 0 |  |
+| 119 | `DropInventory` | `` | 30 | 3 |  |
+| 120 | `StartCutScene` | `S:CutScene*` | 234 | 25 |  |
+| 121 | `StartCutSceneMode` | `` | 167 | 0 |  |
+| 122 | `EndCutSceneMode` | `` | 291 | 21 |  |
+| 123 | `ClearAllActions` | `` | 179 | 18 |  |
+| 124 | `Berserk` | `` | 0 | 0 |  |
+| 125 | `Deactivate` | `O:Object*` | 122 | 1 |  |
+| 126 | `Activate` | `O:Object*` | 302 | 0 |  |
+| 127 | `CutSceneId` | `O:Object*` | 1275 | 200 |  |
+| 128 | `AnkhegEmerge` | `` | 0 | 0 |  |
+| 129 | `AnkhegHide` | `` | 0 | 0 |  |
+| 130 | `RandomTurn` | `` | 3 | 0 |  |
+| 131 | `Kill` | `O:Object*` | 124 | 2 |  |
+| 132 | `VerbalConstant` | `O:Object*,I:Constant*soundOff` | 12 | 0 |  |
+| 133 | `ClearActions` | `O:Object*` | 620 | 0 |  |
+| 134 | `AttackReevaluate` | `O:Target*,I:ReevaluationPeriod*` | 85 | 8 |  |
+| 135 | `LockScroll` | `` | 0 | 0 |  |
+| 136 | `UnlockScroll` | `` | 0 | 0 |  |
+| 137 | `StartDialog` | `S:DialogFile*,O:Target*` | 0 | 0 |  |
+| 138 | `SetDialog` | `S:DialogFile*` | 2 | 1 |  |
+| 139 | `PlayerDialog` | `O:Target*` | 0 | 0 |  |
+| 140 | `GiveItemCreate` | `S:ResRef*,O:Object*,I:Usage1*,I:Usage2*,I:Usage3*` | 228 | 0 |  |
+| 141 | `GivePartyGoldGlobal` | `S:Name*,S:Area*` | 0 | 0 |  |
+| 142 | `UseDoor` | `` | 0 | 0 |  |
+| 143 | `OpenDoor` | `O:Object*` | 524 | 5 |  |
+| 144 | `CloseDoor` | `O:Object*` | 402 | 2 |  |
+| 145 | `PickLock` | `O:Object*` | 0 | 0 |  |
+| 146 | `Polymorph` | `I:AnimationType*Animate` | 23 | 0 |  |
+| 147 | `RemoveSpell` | `I:Spell*Spell` | 10 | 0 |  |
+| 148 | `BashDoor` | `0:Object` | 0 | 0 | опечатка в IDS: «0:» вместо «O:» |
+| 149 | `EquipMostDamagingMelee` | `` | 261 | 57 |  |
+| 150 | `StartStore` | `S:Store*,O:Target*` | 0 | 0 |  |
+| 151 | `DisplayString` | `O:Object*,I:StrRef*` | 76 | 1 |  |
+| 152 | `ChangeAIType` | `O:Object*` | 0 | 0 |  |
+| 153 | `ChangeEnemyAlly` | `O:Object*,I:Value*EA` | 948 | 59 |  |
+| 154 | `ChangeGeneral` | `O:Object*,I:Value*General` | 1 | 0 |  |
+| 155 | `ChangeRace` | `O:Object*,I:Value*Race` | 0 | 0 |  |
+| 156 | `ChangeClass` | `O:Object*,I:Value*Class` | 0 | 0 |  |
+| 157 | `ChangeSpecifics` | `O:Object*,I:Value*Specific` | 24 | 0 |  |
+| 158 | `ChangeGender` | `O:Object*,I:Value*Gender` | 0 | 0 |  |
+| 159 | `ChangeAlignment` | `O:Object*,I:Value*ALIGNMNT` | 0 | 0 |  |
+| 160 | `ApplySpell` | `O:Target,I:Spell*Spell` | 267 | 1 |  |
+| 160 | `ApplySpellRES` | `S:RES*,O:Target` | 95 | 35 |  |
+| 161 | `IncrementChapter` | `S:RESREF*` | 7 | 0 |  |
+| 162 | `ReputationSet` | `I:Reputation*` | 0 | 0 |  |
+| 163 | `ReputationInc` | `I:Reputation*` | 0 | 0 |  |
+| 164 | `AddexperienceParty` | `I:XP*` | 6 | 0 |  |
+| 165 | `AddexperiencePartyGlobal` | `S:Name*,S:Area*` | 0 | 0 |  |
+| 166 | `SetNumTimesTalkedTo` | `I:Num*` | 9 | 1 |  |
+| 167 | `StartMovie` | `S:ResRef*` | 1 | 0 |  |
+| 168 | `Interact` | `O:Object*` | 0 | 0 |  |
+| 169 | `DestroyItem` | `S:ResRef*` | 569 | 4 |  |
+| 170 | `RevealAreaOnMap` | `S:ResRef*` | 0 | 0 |  |
+| 171 | `GiveGoldForce` | `I:Amount*` | 0 | 0 |  |
+| 172 | `ChangeTileState` | `O:Tile*, I:State*Boolean` | 0 | 0 |  |
+| 173 | `AddJournalEntry` | `I:Entry*` | 72 | 0 |  |
+| 174 | `EquipRanged` | `` | 40 | 10 |  |
+| 175 | `SetLeavePartyDialogFile` | `` | 0 | 0 |  |
+| 176 | `EscapeAreaDestroy` | `I:Delay*` | 6 | 0 |  |
+| 177 | `TriggerActivation` | `O:Object*,I:State*Boolean` | 390 | 3 |  |
+| 178 | `BreakInstants` | `` | 0 | 0 |  |
+| 179 | `DialogInterrupt` | `I:State*Boolean` | 17 | 4 |  |
+| 180 | `MoveToObjectFollow` | `O:Object*` | 28 | 0 |  |
+| 181 | `ReallyForceSpell` | `O:Target,I:Spell*Spell` | 1972 | 190 |  |
+| 181 | `ReallyForceSpellRES` | `S:RES*,O:Target*` | 368 | 71 |  |
+| 182 | `MakeUnselectable` | `I:Time*` | 0 | 0 |  |
+| 183 | `MultiPlayerSync` | `` | 1389 | 114 |  |
+| 184 | `RunAwayFromNoInterrupt` | `O:Creature*,I:Time*` | 1 | 0 |  |
+| 185 | `SetMasterArea` | `S:Name*` | 0 | 0 |  |
+| 186 | `EndCredits` | `` | 3 | 0 |  |
+| 187 | `StartMusic` | `I:Slot*musics,I:Flags*MFLAGS` | 1 | 0 |  |
+| 188 | `TakePartyItemAll` | `S:Item*` | 0 | 0 |  |
+| 189 | `LeaveAreaLUAPanic` | `S:Area*,S:Parchment*,P:Point*,I:Face*` | 0 | 0 |  |
+| 190 | `FinalSave` | `` | 0 | 0 |  |
+| 191 | `SpellNoDec` | `O:Target*,I:Spell*Spell` | 1031 | 115 |  |
+| 191 | `SpellNoDecRES` | `S:RES*,O:Target*` | 2439 | 149 |  |
+| 192 | `SpellPointNoDec` | `P:Target*,I:Spell*Spell` | 0 | 0 |  |
+| 192 | `SpellPointNoDecRES` | `S:RES*,P:Target*` | 0 | 0 |  |
+| 193 | `TakePartyItemRange` | `S:Item*,I:Range*` | 0 | 0 |  |
+| 194 | `ChangeAnimation` | `S:ResRef*` | 8 | 0 |  |
+| 195 | `Lock` | `O:Object*` | 255 | 1 |  |
+| 196 | `Unlock` | `O:Object*` | 529 | 1 |  |
+| 197 | `MoveGlobal` | `S:Area*,O:Object*,P:Point*` | 0 | 0 |  |
+| 198 | `StartDialogueNoSet` | `O:Object*` | 0 | 0 |  |
+| 199 | `TextScreen` | `S:TextList*` | 0 | 0 |  |
+| 200 | `RandomWalkContinuous` | `` | 1 | 0 |  |
+| 201 | `DetectSecretDoor` | `O:Object*` | 0 | 0 |  |
+| 202 | `FadeToColor` | `P:Point*,I:Blue*` | 126 | 4 |  |
+| 203 | `FadeFromColor` | `P:Point*,I:Blue*` | 119 | 3 |  |
+| 204 | `TakePartyItemNum` | `S:Item*,I:Num` | 29 | 0 |  |
+| 229 | `FaceObject` | `O:Object*` | 740 | 31 |  |
+| 230 | `RestParty` | `` | 5 | 0 |  |
+| 231 | `WaitRandom` | `I:MinTime*,I:MaxTime*` | 147 | 0 |  |
+| 232 | `StartRandomTimer` | `I:TimerID*,I:MinTime*,I:MaxTime*` | 808 | 41 |  |
+| 233 | `HideCreature` | `O:Object*,I:State*Boolean` | 1943 | 243 |  |
+| 234 | `Debug` | `S:Message*` | 130 | 0 |  |
+| 235 | `PlaySequence` | `O:Target*,I:Sequence*Sequence` | 1050 | 35 |  |
+| 236 | `SetSavedLocation` | `` | 42 | 2 |  |
+| 237 | `ReturnToSavedLocation` | `I:Tollerance*` | 152 | 0 |  |
+| 238 | `AddXPVar` | `S:VarTableEntry*,I:Strref*` | 122 | 3 |  |
+| 239 | `SetInternal` | `O:Object*,I:Index*,I:Value*` | 0 | 0 |  |
+| 240 | `IncrementInternal` | `O:Object*,I:Index*,I:Value*` | 53 | 0 |  |
+| 241 | `FloatMessage` | `O:Object*,I:STRREF*` | 1247 | 57 |  |
+| 242 | `ChangeStat` | `O:Object*,I:Stat*Stats,I:Value*,I:Modifier*StatMod` | 162 | 0 |  |
+| 243 | `IncrementGlobalOnce` | `S:String1*,S:String2*,S:String3*,S:String4*,I:Value*` | 0 | 0 |  |
+| 244 | `DeleteJournalEntry` | `I:Strref` | 0 | 0 |  |
+| 245 | `JournalEntryDone` | `I:Strref` | 0 | 0 |  |
+| 246 | `Log` | `S:String*` | 0 | 0 |  |
+| 247 | `BitGlobal` | `S:String1*,S:String2*,I:Value,I:Mode*BitMode` | 0 | 0 |  |
+| 248 | `GlobalBitGlobal` | `S:String1*,S:String2*,S:String3*,S:String4*,I:Mode*BitMode` | 0 | 0 |  |
+| 249 | `SetSavedLocationPoint` | `I:X*,I:Y*,I:Direction*Dir` | 94 | 1 |  |
+| 250 | `RunAwayFromNoLeaveArea` | `O:Object*,I:Duration*` | 21 | 0 |  |
+| 251 | `DropInventoryEX` | `O:Object` | 55 | 0 |  |
+| 252 | `ChangeCurrentScript` | `S:Script*` | 683 | 18 |  |
+| 253 | `FadeToAndFromColor` | `P:Point*,I:Blue*` | 0 | 0 |  |
+| 254 | `SetHP` | `O:Target,I:HP*` | 17 | 0 |  |
+| 255 | `SetBestWeapon` | `O:Object*,I:Range*` | 69 | 1 |  |
+| 256 | `SetDialogueRange` | `I:Range*` | 282 | 164 |  |
+| 257 | `ForceHide` | `O:Target*` | 8 | 0 |  |
+| 258 | `RestUntilHealed` | `` | 1 | 0 |  |
+| 259 | `SetVisualRange` | `I:Range*` | 56 | 11 |  |
+| 260 | `JumpToPointInstant` | `O:Object*,P:Point*` | 0 | 0 |  |
+| 261 | `TimedMoveToPoint` | `P:Point*,I:Timeout*` | 0 | 0 |  |
+| 262 | `ReturnToSavedLocationDelete` | `` | 0 | 0 |  |
+| 263 | `MoveToObjectUntilSee` | `O:Target*` | 43 | 0 |  |
+| 264 | `MoveViewPointUntilDone` | `P:Target*,I:ScrollSpeed*Scroll` | 29 | 7 |  |
+| 265 | `ExpansionEndCredits` | `` | 0 | 0 |  |
+| 266 | `DisplayMessage` | `I:StrRef*` | 234 | 15 |  |
+| 267 | `ExportParty` | `S:Name*` | 2 | 1 |  |
+| 268 | `ClearPartyEffects` | `` | 0 | 0 |  |
+| 269 | `SetStartPos` | `P:Point*` | 575 | 1 |  |
+| 270 | `ClearSpriteEffects` | `O:Object*` | 74 | 0 |  |
+| 271 | `StopJoinRequests` | `` | 62 | 0 |  |
+| 272 | `ResetJoinRequests` | `` | 73 | 0 |  |
+| 273 | `HideGUI` | `` | 59 | 9 |  |
+| 274 | `UnhideGUI` | `` | 59 | 13 |  |
+| 275 | `SaveGame` | `I:STRREF*` | 18 | 0 |  |
+| 276 | `PlayBardSong` | `I:BardSong*bardsong` | 10 | 0 |  |
+| 277 | `TurnAMT` | `I:Amount*` | 26 | 0 |  |
+| 278 | `DropInventoryEXExclude` | `S:Resref*,O:Object*` | 1 | 0 |  |
+| 279 | `AdvanceTime` | `I:Seconds*` | 6 | 0 |  |
+| 281 | `MarkObject` | `O:Object*` | 50 | 0 |  |
+| 282 | `OverrideAreaDifficulty` | `S:AreaName*,I:Delta*` | 0 | 0 |  |
+| 283 | `SetCriticalPathObject` | `O:Object*,I:Critical*Boolean` | 91 | 1 |  |
+| 284 | `SetScriptName` | `O:Object*,S:NewScriptName*` | 0 | 0 |  |
+| 285 | `SmallWaitRandom` | `I:Min*,I:Max*` | 24 | 0 |  |
+| 286 | `AllowAreaResting` | `I:TrueOrFalse*BOOLEAN` | 53 | 0 |  |
+| 287 | `SetHPPercent` | `O:Object*,I:Percent*,I:Flags*HPFlags` | 73 | 1 |  |
+| 288 | `SetDoorFlag` | `O:Object*,I:Flags*DoorFlag,I:Value*BOOLEAN` | 241 | 0 |  |
+| 289 | `SpellCastEffect` | `O:Source*,S:Voice*,S:Sound1*,S:Sound2*,I:Animation*sceffect,I:Speed*,I:Sequence*Sequence` | 65 | 2 |  |
+| 290 | `SpellHitEffectPoint` | `O:Source*,P:Target*,I:Effect*sheffect,I:Height*` | 319 | 12 |  |
+| 291 | `SpellHitEffectSprite` | `O:Source*,O:Target*,I:Effect*sheffect,I:Height*` | 1080 | 102 |  |
+| 292 | `ChunkCreature` | `O:Object*` | 52 | 0 |  |
+| 293 | `UnHide` | `O:Object*` | 0 | 0 |  |
+| 294 | `XEquipItem` | `S:Item*,O:Object*,I:Slot*Slots,I:EquipUnEquip*BOOLEAN` | 120 | 75 |  |
+| 295 | `TransferInventory` | `O:Source*,O:Target*` | 29 | 1 |  |
+| 296 | `ChangeStoreMarkup` | `S:Store*,I:BuyMarkup*,I:SellMarkup*,I:AdditionalMarkup*` | 0 | 0 |  |
+| 297 | `ScreenShake` | `I:Duration*,I:MagX*,I:MagY*` | 61 | 1 |  |
+| 298 | `FaceSavedLocation` | `O:Object*` | 31 | 0 |  |
+| 299 | `EquipWeapon` | `` | 362 | 11 |  |
+| 300 | `JumpToSavedLocation` | `` | 29 | 2 |  |
+| 301 | `SetExtendedNight` | `I:TrueOrFalse*BOOLEAN` | 22 | 0 |  |
+| 302 | `ReturnToStartLoc` | `I:Tollerance*` | 16 | 0 |  |
+| 303 | `SetRestEncounterChance` | `I:DayProb*,I:NightProb*` | 21 | 0 |  |
+| 304 | `AddHP` | `O:Target,I:HP*` | 2 | 0 |  |
+| 305 | `SetMyTarget` | `O:Object*` | 341 | 0 |  |
+| 306 | `SetGlobalRandom` | `S:Name*,S:Area*,I:Min*,I:Max*` | 88 | 0 |  |
+| 307 | `SetGlobalTimerRandom` | `S:Name*,S:Area*,I:Min*,I:Max*` | 38 | 0 |  |
+| 308 | `SetGlobalTimerOnce` | `S:Name*,S:Area*,I:Time*GTimes` | 0 | 0 |  |
+| 309 | `SetMarkedSpell` | `I:Spell*Spell` | 0 | 0 |  |
+| 310 | `SetTeamBit` | `I:TeamFlag*TeamBit,I:Value*BOOLEAN` | 119 | 7 |  |
+| 311 | `SpellWait` | `I:Spell*Spell` | 34 | 0 |  |
+| 312 | `SetApparentNameSTRREF` | `O:Object*,I:StrRef*` | 13 | 0 |  |
+| 313 | `SetRegularNameSTRREF` | `O:Object*,I:StrRef*` | 13 | 0 |  |
+| 314 | `EndGame` | `I:StrRef*` | 3 | 0 |  |
+| 315 | `AddExperiencePartyCR` | `I:CR*` | 66 | 1 |  |
+| 316 | `AddFeat` | `O:Object*,I:Value*Feats` | 1 | 0 |  |
+| 317 | `JumpToObject` | `O:Target*` | 36 | 3 |  |
+| 318 | `SetCreatureAreaFlag` | `O:Object*,I:Flag*CREAREFL,I:Value*BOOLEAN` | 256 | 10 |  |
+| 319 | `ForceMarkedSpell` | `I:Spell*Spell` | 99 | 0 |  |
+| 320 | `PlaySoundPoint` | `S:Sound*,P:Target*` | 66 | 2 |  |
+| 321 | `MarkSpellAndObject` | `S:Spells*,O:Object*,I:Flags*SplCast` | 874 | 0 |  |
+| 322 | `MatchHP` | `O:Target*,I:Flags*HPFlags` | 19 | 0 |  |
+| 323 | `WaitAnimation` | `O:Target*,I:Sequence*Sequence` | 12926 | 1236 |  |
+| 324 | `SetMusic` | `I:SetSlot*MUSICS,I:With*MUSIC` | 44 | 3 |  |
+| 325 | `SetAreaFlags` | `I:Flags*AREAFLAG,I:BitMode*BITMODE` | 0 | 0 |  |
+| 326 | `IEex_Lua` | `S:Chunk*` | 56 | 10 | IEex [F: имя] |
+ 

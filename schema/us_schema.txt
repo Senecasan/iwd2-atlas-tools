@@ -1,0 +1,58 @@
+=== atlas.db ===
+are_actors (4271 rows): location, cre_ref, x, y
+are_container_items (1479 rows): location, container_name, item_resref, container_idx
+are_containers (502 rows): location, container_name, x, y, container_idx
+are_doors (489 rows): location, door_name, x, y, entity_type, is_locked, lock_difficulty, has_trap
+are_ground_items (96 rows): location, item_resref, x, y
+are_regions (1621 rows): location, region_name, target_area, x, y
+creatures_stats (1775 rows): resref, hp, ac, xp
+dialogue_entries (1480 rows): id, dialogue_resref, state_index, state_text
+dialogues (205 rows): dialogue_resref, source_file, parse_status
+dlg_dialogs (421 rows): dlg, layer, source, encoding, states, transitions, replies, journals
+dlg_states (6918 rows): dlg, state, weight, trigger, say_strref, text, from_refs
+dlg_transitions (18900 rows): dlg, state, idx, cond, reply_strref, text, action, journal_kind, journal_strref, journal_text, target_type, target_dlg, target_state
+dlg_vars (14920 rows): dlg, var, scope, access, fn, place
+graph_edges (9440 rows): source, target, type
+graph_nodes (12608 rows): id, type, label, degree, extra
+items_stats (3869 rows): resref, name, item_type, weight, price, ac, damage, effects, enchantment, name_source
+locations (115 rows): area_code, area_type, can_rest, area_script
+spells_stats (2367 rows): resref, name, spell_level, school, spell_type, effects, effects_raw, name_strref, description_strref, description, casting_graphics, min_level, secondary_type, extended_header_offset, extended_header_count, feature_block_offset, feature_block_count, casting_feature_offset, casting_feature_count, parse_status
+spl_effect_links (20335 rows): resref, group_type, header_index, sequence_index, block_index
+spl_extended_headers (4707 rows): resref, header_index, file_offset, spell_form, location, memorized_icon, target, target_count, range, level_required, casting_time, times_per_day, dice_sides_unused, dice_thrown_unused, enchanted_unused, damage_type_unused, feature_count, feature_first_index, charges_unused, charge_depletion_unused, projectile
+spl_feature_blocks (20335 rows): resref, block_index, file_offset, opcode, target_type, power, parameter1, parameter2, timing_mode, resistance, duration, probability1, probability2, resource, dice_thrown, dice_sides, saving_throw_type, saving_throw_bonus, special, raw_hex
+sqlite_sequence (1 rows): name, seq
+store_items (2339 rows): store_resref, item_resref, quantity, price, action
+stores (166 rows): resref, name_strref, store_type, buy_markup, sell_markup
+=== atlas_links.db ===
+card_stamp (0 rows): kind, resref, sha1, snapshot_id, built_at
+export_snapshot (8 rows): id, created_at, root, n_files, total_bytes
+fact_labels (6 rows): subject_type, subject, label, source, note
+link_are_actor (4271 rows): area, idx, name, x, y, flags, cre, dialog, scr_override, scr_special3, scr_special2, scr_combat, scr_movement, scr_team, scr_special1, embedded, difficulty
+link_cre (1775 rows): resref, path, version, flags, xp, gold, hp, ea, general, race, class, specific, sex, align, dialog, scr_override, scr_special3, scr_special2, scr_combat, scr_movement, scr_team, scr_special1, death1, death2, death3, n_items, f_dead, f_kill
+link_cre_embedded (0 rows): area, idx, actor_name, script_name, version, flags, xp, hp, ea, dialog, scr_override, death_var, kill_vars, f_dead, f_kill, size
+link_cre_item (14303 rows): cre, slot, item, c1, c2, c3, flags
+link_dlg_effect (9508 rows): dlg, state, idx, kind, arg1, arg2, arg3, raw
+link_dlg_goto (18900 rows): dlg, state, idx, target_type, target_dlg, target_state
+link_dlg_journal (1989 rows): dlg, state, idx, journal_kind, strref
+link_dlg_place (1440 rows): dlg, area, actor_name, cre, source
+link_dlg_var (14920 rows): dlg, place, var, scope, access, fn
+link_ex_banter (13 rows): id, dlg1, dlg2, globals_raw
+link_ex_party (52 rows): tbl, key, value, kind
+link_rt_rows (11596 rows): tbl, row, col, item
+link_script (2680 rows): resref, path, copies, n_blocks
+link_script_area (56 rows): script, area
+link_script_effect (6888 rows): script, block, kind, fn, arg1, arg2, arg3
+link_script_ref (1601 rows): script, block, kind, fn, arg1
+link_script_var (55270 rows): script, block, kind, fn, var, var_raw, scope, access
+link_text_ref (11368 rows): name, kind, file, n
+link_var_registry (3534 rows): var, status, n_read, n_write, n_engine_write, note, readers, writers
+link_var_scope_check (88 rows): var, status, read_scopes, write_scopes, note
+link_var_scoped (18143 rows): var, scope, src_type, src, access, fn, n
+link_var_usage (18141 rows): var, src_type, src, access, fn, n
+link_var_waivers (1 rows): var, label, reason, evidence, created
+res_conflicts (0 rows): resref, ext, n_variants, layers, paths
+res_current (14998 rows): resref, ext, layer, rel_path, sha1, snapshot_id
+res_game_layer (9334 rows): rel_path, resref, ext, game_source, game_layer
+res_registry (307672 rows): snapshot_id, resref, ext, layer, rel_path, size, sha1
+snapshot_state (126 rows): snapshot_id, key, value
+sqlite_sequence (1 rows): name, seq
