@@ -1,0 +1,182 @@
+#!/usr/bin/env python3
+# atlas_build.py: read-only сборщик CRE V2.2 (IWD2) в atlas_cre.db + пакет «босс в области».
+# Смещения: IESDP cre_v2.2 [F]; формула XP: iwd2-re CInfGame::ShareXP (оригинальный exe) [F код, для ReBuild H].
+# Запуск:
+#   py atlas_build.py build --src <папка с CRE/2DA> --out atlas_cre.db
+#   py atlas_build.py boss  --db atlas_cre.db --ext atlas_ext.db --links atlas_links.db --area AR6050 --cr 22 > boss_pack.md
+import argparse, os, sqlite3, struct, sys, collections
+
+CLS = ["Barbarian","Bard","Cleric","Druid","Fighter","Monk","Paladin","Ranger","Rogue","Sorcerer","Wizard"]
+SC = ["BRD","CLR","DRD","PAL","RGR","SOR","WIZ"]   # порядок классов в таблице заклинаний
+EA_EVIL = 200   # EVILCUTOFF [H: значение из iwd2-re, проверить]
+
+def read2da(path):
+    rows = [l.rstrip("\r\n").split() for l in open(path, encoding="cp1251", errors="replace")]
+    rows = [r for r in rows if r]
+    hdr = rows[2]
+    return hdr, {r[0]: r[1:] for r in rows[3:]}
+
+def res8(b, o): return b[o:o+8].split(b"\0")[0].decode("ascii", "replace")
+
+SCHEMA = """
+    create table meta(k text, v text);
+    create table cre(resref text primary key, flags int, xp14 int, xp18 int, gold int, hp int, ac int, bab int, attacks int,
+      fort int, refl int, will int, cr int, total_lvl int, str int, int_ int, wis int, dex int, con int, cha int,
+      ea int, general int, race int, class int, specific int, sex int, align int, kit int, anim int, dialog text, scr_override text,
+      scr_combat text, n_items int, n_eff int, kill_xp_party int, sha1 text);
+    create table cre_resist(resref text, kind text, val int);
+    create table cre_class(resref text, class text, lvl int);
+    create table cre_spell(resref text, kind text, cls text, lvl int, idx int, spell text, mem int, rem int, ok int);
+    create table cre_item(resref text, slot int, item text, c1 int, c2 int, c3 int, flags int);
+    create table cre_effect(resref text, opcode int, target int, power int, p1 int, p2 int, timing int, duration int, resource text);
+    create index i_cs on cre_spell(spell); create index i_ci on cre_item(item); create index i_ce on cre_effect(opcode);
+    """
+
+def load_ctx(src):
+    lists = {}
+    for n, key in (("LISTSPLL","spll"),("LISTINNT","innt"),("LISTSONG","song"),("LISTSHAP","shap")):
+        p = next((os.path.join(src,f) for f in os.listdir(src) if f.upper()==n+".2DA"), None)
+        lists[key] = read2da(p) if p else None
+    mon = next((os.path.join(src,f) for f in os.listdir(src) if f.upper()=="MONCRATE.2DA"), None)
+    moncol = read2da(mon)[1] if mon else None
+    return lists, moncol
+
+def ingest(db, ctx, r, b):
+    """Разобрать один CRE и записать строки; вернуть False, если не CRE V2.2."""
+    lists, moncol = ctx
+    import hashlib
+    if b[:8] != b"CRE V2.2":  return False
+    u = lambda o: struct.unpack_from("<I", b, o)[0]
+    w = lambda o: struct.unpack_from("<H", b, o)[0]
+    cr = b[0x25A]
+    kill = None
+    if moncol and cr:
+        row0 = next(iter(moncol.values())); kill = int(row0[cr-1]) // 2 if cr-1 < len(row0) else None  # строка 1; в этой установке строки одинаковы [F]
+    db.execute("insert into cre values(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", (
+        r, u(0x10), u(0x14), u(0x18), u(0x1C), w(0x26), struct.unpack_from("<h", b, 0x46)[0], b[0x50], b[0x51],
+        b[0x52], b[0x53], b[0x54], cr, b[0x8A], b[0x266], b[0x267], b[0x268], b[0x269], b[0x26A], b[0x26B],
+        b[0x384], b[0x385], b[0x386], b[0x387], b[0x388], b[0x389], b[0x38F], u(0x270), u(0x28), res8(b,0x626), res8(b,0x274),
+        res8(b,0x284), u(0x61A), u(0x622), kill, hashlib.sha1(b).hexdigest()))
+    for i, n in enumerate(["fire","cold","elec","acid","magic","mfire","mcold","slash","crush","pierce","missile","mdmg"]):
+        if b[0x55+i]: db.execute("insert into cre_resist values(?,?,?)", (r, n, b[0x55+i]))
+    for i, n in enumerate(CLS):
+        if b[0x8B+i]: db.execute("insert into cre_class values(?,?,?)", (r, n, b[0x8B+i]))
+    # заклинания: 7 классов × 9 уровней, записи по 16 байт (индекс, подготовлено, осталось, ?)
+    for i in range(63):
+        off, cnt = u(0x3BA+4*i), u(0x4B6+4*i)
+        for k in range(cnt):
+            idx, mem, rem = struct.unpack_from("<III", b, off+16*k)
+            cls, lvl = SC[i//9], i % 9 + 1
+            L = lists["spll"]; ok = 0; sp = None
+            if L and str(idx) in L[1]:
+                row = L[1][str(idx)]; sp = row[-1]
+                ok = 1 if row[SC.index(cls)] == str(lvl) else 0
+            db.execute("insert into cre_spell values(?,?,?,?,?,?,?,?,?)", (r,"known",cls,lvl,idx,sp,mem,rem,ok))
+    for kind, (po, pc), key in (("innate",(0x5FA,0x5FE),"innt"),("song",(0x602,0x606),"song"),("shape",(0x60A,0x60E),"shap")):
+        off, cnt = u(po), u(pc)
+        for k in range(cnt):
+            idx, mem, rem = struct.unpack_from("<III", b, off+16*k)
+            L = lists[key]; sp = L[1][str(idx)][-1] if L and str(idx) in L[1] else None
+            db.execute("insert into cre_spell values(?,?,?,?,?,?,?,?,?)", (r,kind,None,None,idx,sp,mem,rem,1 if sp else 0))
+    io, ic = u(0x616), u(0x61A)
+    slots = struct.unpack_from("<52H", b, u(0x612))
+    slot_of = {v: s for s, v in enumerate(slots) if v != 0xFFFF}
+    for k in range(ic):
+        it = res8(b, io+20*k); c1, c2, c3 = struct.unpack_from("<3H", b, io+20*k+10); fl = u(io+20*k+16)
+        if it: db.execute("insert into cre_item values(?,?,?,?,?,?,?)", (r, slot_of.get(k, -1), it, c1, c2, c3, fl))
+    eo, ec = u(0x61E), u(0x622)
+    for k in range(ec):
+        p = eo + 264*k
+        if b[p:p+8] != b"EFF V2.0": pass
+        op, tg, pw, p1, p2, tm, du = struct.unpack_from("<7i", b, p+8)
+        db.execute("insert into cre_effect values(?,?,?,?,?,?,?,?,?)", (r, op, tg, pw, p1, p2, tm, du, res8(b, p+0x28)))
+    return True
+
+def build(src, out):
+    if os.path.exists(out): os.remove(out)
+    db = sqlite3.connect(out); db.executescript(SCHEMA)
+    ctx = load_ctx(src); stats = collections.Counter()
+    for f in sorted(os.listdir(src)):
+        if not f.upper().endswith(".CRE"): continue
+        ok = ingest(db, ctx, f[:-4].upper(), open(os.path.join(src, f), "rb").read())
+        stats["cre" if ok else "not_v22"] += 1
+    db.execute("insert into meta values('src',?)", (src,)); db.commit()
+    print(dict(stats))
+    for q in ("select count(*), sum(ok) from cre_spell where kind='known'", "select kind,count(*),sum(ok) from cre_spell group by kind",
+              "select count(*) from cre_item", "select count(*) from cre_effect"):
+        print(q, db.execute(q).fetchall())
+
+def boss(a):
+    db = sqlite3.connect(a.db); db.execute("attach ? as e", (a.ext,)); db.execute("attach ? as l", (a.links,))
+    A = a.area.upper(); cr = a.cr
+    print(f"# Пакет «босс в {A}» (CR цели {cr})\n\nМетки: [F] файл (override), [I] вывод, [H] гипотеза. Формула XP: [H для ReBuild].\n")
+    print("## Область")
+    cols = [x[1] for x in db.execute("pragma e.table_info(are)")]
+    for r in db.execute("select * from e.are where upper(area)=?", (A,)): print("ARE [F]:", dict(zip(cols, r)))
+    print("\n## Существа в области (link_are_actor)")
+    print("| CRE | имя | EA | CR | HP | AC | уровень | XP на партию [I] | 0x14 |\n|---|---|---|---|---|---|---|---|---|")
+    rows = db.execute("""select upper(a.cre), coalesce(n.name,''), c.ea, c.cr, c.hp, c.ac, c.total_lvl, c.cr*35, c.xp14, count(*)
+        from l.link_are_actor a join cre c on c.resref=upper(a.cre) left join e.cre_name n on upper(n.resref)=c.resref
+        where upper(a.area)=? group by 1 order by c.cr desc""", (A,)).fetchall()
+    for r in rows: print("| " + " | ".join(str(x) for x in r[:9]) + f" |  ×{r[9]}" if False else "| " + " | ".join(str(x) for x in r[:9]) + " |")
+    print(f"\n## Похожие враги (EA>{EA_EVIL}, CR {cr-2}..{cr+2}, с именем, не технические)")
+    print("| CRE | имя | CR | HP | AC | классы | где стоит | предметов | заклинаний |\n|---|---|---|---|---|---|---|---|---|")
+    for r in db.execute(f"""select c.resref, n.name, c.cr, c.hp, c.ac,
+        (select group_concat(class||' '||lvl) from cre_class k where k.resref=c.resref),
+        (select group_concat(distinct upper(area)) from l.link_are_actor a where upper(a.cre)=c.resref),
+        c.n_items, (select count(*) from cre_spell s where s.resref=c.resref)
+        from cre c join e.cre_name n on upper(n.resref)=c.resref
+        where c.ea>{EA_EVIL} and c.cr between ? and ? and c.hp<900 and n.name<>'' order by abs(c.cr-?), c.hp limit 25""", (cr-2, cr+2, cr)).fetchall():
+        print("| " + " | ".join(str(x) for x in r) + " |")
+    print("\n## Баланс: XP на партию по CR в этой области [I]")
+    print("| CR | сколько врагов | XP одного |\n|---|---|---|")
+    for r in db.execute("""select c.cr, count(*), c.cr*35 from l.link_are_actor a join cre c on c.resref=upper(a.cre) where upper(a.area)=? and c.ea>200 group by c.cr""", (A,)): print("|", " | ".join(map(str, r)), "|")
+    print(f"\nНовый босс CR {cr} даст {cr*35} XP на партию [I]. Сумма XP врагов области: ", db.execute("select sum(c.cr*35) from l.link_are_actor a join cre c on c.resref=upper(a.cre) where upper(a.area)=? and c.ea>200", (A,)).fetchone()[0])
+
+    ref = (a.ref or "").upper()
+    if not ref:
+        r0 = db.execute("select c.resref from l.link_are_actor a join cre c on c.resref=upper(a.cre) where upper(a.area)=? and c.ea>200 and exists(select 1 from e.cre_name n where upper(n.resref)=c.resref and n.name<>'') order by c.cr desc, c.hp desc", (A,)).fetchone()
+        ref = r0[0] if r0 else ""
+    print(f"\n## Эталон босса: {ref} [F]")
+    for r in db.execute("select ea,cr,hp,ac,bab,attacks,fort,refl,will,str,dex,con,xp14,gold,dialog,scr_combat from cre where resref=?", (ref,)): print("поля:", r)
+    for r in db.execute("select death2,death3,f_dead,f_kill from l.link_cre where upper(resref)=?", (ref,)): print("death-переменная / kill-переменные / флаги [F]:", r)
+    print("\n| Предмет | слот | цена | название |\n|---|---|---|---|")
+    for r in db.execute("select i.item, i.slot, coalesce(t.price,''), coalesce(t.name,'') from cre_item i left join e.itm t on upper(t.resref)=upper(i.item) where i.resref=?", (ref,)): print("|", " | ".join(map(str, r)), "|")
+    print("\nСпеллы/умения:", [r for r in db.execute("select kind, spell from cre_spell where resref=?", (ref,))])
+    print("Сопротивления:", [r for r in db.execute("select kind,val from cre_resist where resref=?", (ref,))])
+    print("Встроенные эффекты (opcode, p1, p2, resource):", [r for r in db.execute("select opcode,p1,p2,resource from cre_effect where resref=?", (ref,))])
+    print("\n## Скрипты и переменные области (слой связей) [F]")
+    scr = set()
+    for r in db.execute("select scr_override,scr_special3,scr_special2,scr_combat,scr_movement,scr_team,scr_special1 from l.link_are_actor where upper(area)=?", (A,)):
+        scr |= {x.upper() for x in r if x}
+    scr.add(A)
+    for r in db.execute("select scr_override,scr_combat from cre where resref in (select upper(cre) from l.link_are_actor where upper(area)=?)", (A,)):
+        scr |= {x.upper() for x in r if x}
+    print("Скрипты (", len(scr), "):", ", ".join(sorted(scr)))
+    print("\n| Переменная | scope | доступ | скрипты области | статус | читателей/писателей (всего в игре) |\n|---|---|---|---|---|---|")
+    agg = {}
+    for sc in sorted(scr - {"NONE"}):
+        for var, scope, acc in db.execute("select var,scope,access from l.link_script_var where upper(script)=?", (sc,)):
+            e_ = agg.setdefault((var, scope), [set(), set()]); e_[0].add(acc); e_[1].add(sc)
+    for (var, scope), (acc, scs) in sorted(agg.items(), key=lambda x: (x[0][1] != "MYAREA", x[0][1], x[0][0])):
+        g = db.execute("select status, readers, writers from l.link_var_registry where upper(var)=upper(?)", (var,)).fetchone() or ("?", "", "")
+        nr = len([x for x in g[1].split(";") if x]); nw = len([x for x in g[2].split(";") if x])
+        print(f"| {var} | {scope} | {'/'.join(sorted(acc))} | {', '.join(sorted(scs))[:50]} | {g[0]} | {nr}/{nw} |")
+    print("\nПеременные смерти существ области и кто их читает:")
+    for r in db.execute("select distinct k.death2 from l.link_cre k where upper(k.resref) in (select upper(cre) from l.link_are_actor where upper(area)=?) and k.death2 not in ('','None')", (A,)):
+        g = db.execute("select status,readers,writers from l.link_var_registry where upper(var)=upper(?)", (r[0],)).fetchone()
+        print("-", r[0], g)
+    print("\nДиалоги, привязанные к области:", sorted({r[0] for r in db.execute("select dlg from l.link_dlg_place where upper(area)=?", (A,))}))
+    print("\n## Добыча: RT-таблицы [F]")
+    its = [r[0] for r in db.execute("select item from cre_item where resref=?", (ref,))]
+    for it in its:
+        rows = db.execute("select tbl,row,count(*) from l.link_rt_rows where upper(item)=upper(?) group by 1,2", (it,)).fetchall()
+        if rows: print("-", it, "встречается в RT:", rows[:6])
+    print("\nНе включено: проверка в игре, события BCS-условий (разбор блоков), выходы области (таблицы нет).")
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser(); s = ap.add_subparsers(dest="cmd")
+    b = s.add_parser("build"); b.add_argument("--src", required=True); b.add_argument("--out", required=True)
+    p = s.add_parser("boss"); [p.add_argument(f"--{x}", required=True) for x in ("db","ext","links","area")]; p.add_argument("--cr", type=int, required=True); p.add_argument("--ref", default="")
+    a = ap.parse_args()
+    build(a.src, a.out) if a.cmd == "build" else boss(a)
