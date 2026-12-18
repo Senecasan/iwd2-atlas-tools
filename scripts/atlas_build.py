@@ -106,16 +106,23 @@ def build(src, out):
               "select count(*) from cre_item", "select count(*) from cre_effect"):
         print(q, db.execute(q).fetchall())
 
+XP_OFF = 10  # HoF: CR+10 [V, finding_kill_xp_hof_2026-12-18]; 0 = обычная сложность [I]
+def xp(cr):
+    """Пул XP партии за убийство: 35*(CR+OFF); CR 0 -> 0 [F код iwd2-re, V на HoF]. Делится поровну на живых; штраф мультикласса режет долю."""
+    return 35 * (cr + XP_OFF) if cr else 0
+
 def boss(a):
-    db = sqlite3.connect(a.db); db.execute("attach ? as e", (a.ext,)); db.execute("attach ? as l", (a.links,))
+    global XP_OFF
+    if getattr(a, "normal", False): XP_OFF = 0
+    db = sqlite3.connect(a.db); db.create_function("xp", 1, xp); db.execute("attach ? as e", (a.ext,)); db.execute("attach ? as l", (a.links,))
     A = a.area.upper(); cr = a.cr
-    print(f"# Пакет «босс в {A}» (CR цели {cr})\n\nМетки: [F] файл (override), [I] вывод, [H] гипотеза. Формула XP: [H для ReBuild].\n")
+    print(f"# Пакет «босс в {A}» (CR цели {cr})\n\nМетки: [F] файл (override), [I] вывод, [H] гипотеза. Формула XP: пул = 35×(CR+10) на HoF [V], 35×CR на обычной [I]; делится поровну на живых, мультикласс-штраф режет долю.\n")
     print("## Область")
     cols = [x[1] for x in db.execute("pragma e.table_info(are)")]
     for r in db.execute("select * from e.are where upper(area)=?", (A,)): print("ARE [F]:", dict(zip(cols, r)))
     print("\n## Существа в области (link_are_actor)")
     print("| CRE | имя | EA | CR | HP | AC | уровень | XP на партию [I] | 0x14 |\n|---|---|---|---|---|---|---|---|---|")
-    rows = db.execute("""select upper(a.cre), coalesce(n.name,''), c.ea, c.cr, c.hp, c.ac, c.total_lvl, c.cr*35, c.xp14, count(*)
+    rows = db.execute("""select upper(a.cre), coalesce(n.name,''), c.ea, c.cr, c.hp, c.ac, c.total_lvl, xp(c.cr), c.xp14, count(*)
         from l.link_are_actor a join cre c on c.resref=upper(a.cre) left join e.cre_name n on upper(n.resref)=c.resref
         where upper(a.area)=? group by 1 order by c.cr desc""", (A,)).fetchall()
     for r in rows: print("| " + " | ".join(str(x) for x in r[:9]) + f" |  ×{r[9]}" if False else "| " + " | ".join(str(x) for x in r[:9]) + " |")
@@ -130,8 +137,8 @@ def boss(a):
         print("| " + " | ".join(str(x) for x in r) + " |")
     print("\n## Баланс: XP на партию по CR в этой области [I]")
     print("| CR | сколько врагов | XP одного |\n|---|---|---|")
-    for r in db.execute("""select c.cr, count(*), c.cr*35 from l.link_are_actor a join cre c on c.resref=upper(a.cre) where upper(a.area)=? and c.ea>200 group by c.cr""", (A,)): print("|", " | ".join(map(str, r)), "|")
-    print(f"\nНовый босс CR {cr} даст {cr*35} XP на партию [I]. Сумма XP врагов области: ", db.execute("select sum(c.cr*35) from l.link_are_actor a join cre c on c.resref=upper(a.cre) where upper(a.area)=? and c.ea>200", (A,)).fetchone()[0])
+    for r in db.execute("""select c.cr, count(*), xp(c.cr) from l.link_are_actor a join cre c on c.resref=upper(a.cre) where upper(a.area)=? and c.ea>200 group by c.cr""", (A,)): print("|", " | ".join(map(str, r)), "|")
+    print(f"\nНовый босс CR {cr} даст {xp(cr)} XP на партию ({'обычная сложность [I]' if XP_OFF==0 else 'HoF, CR+10 [V]'}). Сумма XP врагов области: ", db.execute("select sum(xp(c.cr)) from l.link_are_actor a join cre c on c.resref=upper(a.cre) where upper(a.area)=? and c.ea>200", (A,)).fetchone()[0])
 
     ref = (a.ref or "").upper()
     if not ref:
@@ -143,6 +150,17 @@ def boss(a):
     print("\n| Предмет | слот | цена | название |\n|---|---|---|---|")
     for r in db.execute("select i.item, i.slot, coalesce(t.price,''), coalesce(t.name,'') from cre_item i left join e.itm t on upper(t.resref)=upper(i.item) where i.resref=?", (ref,)): print("|", " | ".join(map(str, r)), "|")
     print("\nСпеллы/умения:", [r for r in db.execute("select kind, spell from cre_spell where resref=?", (ref,))])
+    if a.spl:
+        db.execute("attach ? as s", (a.spl,))
+        print("\n### Заклинания и умения: что делают [F, SPL override]\n| SPL | название | ур. | опкоды эффектов (опкод:p1) |\n|---|---|---|---|")
+        for (sp,) in db.execute("select distinct spell from cre_spell where resref=? and spell is not null", (ref,)).fetchall():
+            m = db.execute("select name, level from s.spl where resref=?", (sp,)).fetchone() or ("?", "?")
+            ef = db.execute("select opcode,p1,resource from s.spl_effect where resref=? order by grp desc, ab, seq limit 12", (sp,)).fetchall()
+            print(f"| {sp} | {m[0]} | {m[1]} | " + ", ".join(f"{o}:{p}" + (f">{r_}" if r_ else "") for o, p, r_ in ef) + " |")
+        print("\n### Эффекты применения предметов босса [F, ITM]")
+        for (it,) in db.execute("select item from cre_item where resref=?", (ref,)).fetchall():
+            ef = db.execute("select ab,opcode,p1,p2,duration,dice_thrown,dice_sides,resource from e.itm_effect where upper(resref)=upper(?) and grp='ability' order by ab,seq limit 8", (it,)).fetchall()
+            if ef: print(f"- {it}: " + "; ".join(f"ab{x[0]} op{x[1]} p1={x[2]} {x[5]}d{x[6]}" + (f" >{x[7]}" if x[7] else "") for x in ef))
     print("Сопротивления:", [r for r in db.execute("select kind,val from cre_resist where resref=?", (ref,))])
     print("Встроенные эффекты (opcode, p1, p2, resource):", [r for r in db.execute("select opcode,p1,p2,resource from cre_effect where resref=?", (ref,))])
     print("\n## Скрипты и переменные области (слой связей) [F]")
@@ -177,6 +195,6 @@ def boss(a):
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(); s = ap.add_subparsers(dest="cmd")
     b = s.add_parser("build"); b.add_argument("--src", required=True); b.add_argument("--out", required=True)
-    p = s.add_parser("boss"); [p.add_argument(f"--{x}", required=True) for x in ("db","ext","links","area")]; p.add_argument("--cr", type=int, required=True); p.add_argument("--ref", default="")
+    p = s.add_parser("boss"); [p.add_argument(f"--{x}", required=True) for x in ("db","ext","links","area")]; p.add_argument("--cr", type=int, required=True); p.add_argument("--ref", default=""); p.add_argument("--spl", default=""); p.add_argument("--normal", action="store_true")
     a = ap.parse_args()
     build(a.src, a.out) if a.cmd == "build" else boss(a)
