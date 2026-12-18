@@ -125,7 +125,10 @@ def boss(a):
     rows = db.execute("""select upper(a.cre), coalesce(n.name,''), c.ea, c.cr, c.hp, c.ac, c.total_lvl, xp(c.cr), c.xp14, count(*)
         from l.link_are_actor a join cre c on c.resref=upper(a.cre) left join e.cre_name n on upper(n.resref)=c.resref
         where upper(a.area)=? group by 1 order by c.cr desc""", (A,)).fetchall()
-    for r in rows: print("| " + " | ".join(str(x) for x in r[:9]) + f" |  ×{r[9]}" if False else "| " + " | ".join(str(x) for x in r[:9]) + " |")
+    tech = [r for r in rows if not r[1]]
+    for r in rows:
+        if r[1]: print("| " + " | ".join(str(x) for x in r[:9]) + " |")
+    if tech: print("\nТехнические существа (без имени, в XP и балансе не учтены) [I]: " + ", ".join(f"{r[0]} (EA {r[2]}, HP {r[4]}, ×{r[9]})" for r in tech))
     print(f"\n## Похожие враги (EA>{EA_EVIL}, CR {cr-2}..{cr+2}, с именем, не технические)")
     print("| CRE | имя | CR | HP | AC | классы | где стоит | предметов | заклинаний |\n|---|---|---|---|---|---|---|---|---|")
     for r in db.execute(f"""select c.resref, n.name, c.cr, c.hp, c.ac,
@@ -137,8 +140,8 @@ def boss(a):
         print("| " + " | ".join(str(x) for x in r) + " |")
     print("\n## Баланс: XP на партию по CR в этой области [I]")
     print("| CR | сколько врагов | XP одного |\n|---|---|---|")
-    for r in db.execute("""select c.cr, count(*), xp(c.cr) from l.link_are_actor a join cre c on c.resref=upper(a.cre) where upper(a.area)=? and c.ea>200 group by c.cr""", (A,)): print("|", " | ".join(map(str, r)), "|")
-    print(f"\nНовый босс CR {cr} даст {xp(cr)} XP на партию ({'обычная сложность [I]' if XP_OFF==0 else 'HoF, CR+10 [V]'}). Сумма XP врагов области: ", db.execute("select sum(xp(c.cr)) from l.link_are_actor a join cre c on c.resref=upper(a.cre) where upper(a.area)=? and c.ea>200", (A,)).fetchone()[0])
+    for r in db.execute("""select c.cr, count(*), xp(c.cr) from l.link_are_actor a join cre c on c.resref=upper(a.cre) where upper(a.area)=? and c.ea>200 and exists(select 1 from e.cre_name n where upper(n.resref)=c.resref and n.name<>'') group by c.cr""", (A,)): print("|", " | ".join(map(str, r)), "|")
+    print(f"\nНовый босс CR {cr} даст {xp(cr)} XP на партию ({'обычная сложность [I]' if XP_OFF==0 else 'HoF, CR+10 [V]'}). Сумма XP врагов области: ", db.execute("select sum(xp(c.cr)) from l.link_are_actor a join cre c on c.resref=upper(a.cre) where upper(a.area)=? and c.ea>200 and exists(select 1 from e.cre_name n where upper(n.resref)=c.resref and n.name<>'')", (A,)).fetchone()[0])
 
     ref = (a.ref or "").upper()
     if not ref:
@@ -147,6 +150,10 @@ def boss(a):
     print(f"\n## Эталон босса: {ref} [F]")
     for r in db.execute("select ea,cr,hp,ac,bab,attacks,fort,refl,will,str,dex,con,xp14,gold,dialog,scr_combat from cre where resref=?", (ref,)): print("поля:", r)
     for r in db.execute("select death2,death3,f_dead,f_kill from l.link_cre where upper(resref)=?", (ref,)): print("death-переменная / kill-переменные / флаги [F]:", r)
+    g = db.execute("select gold, xp14, cr, ea from cre where resref=?", (ref,)).fetchone()
+    if g:
+        pool = xp(g[2]); items_n, items_p = db.execute("select count(*), coalesce(sum(t.price),0) from cre_item i left join e.itm t on upper(t.resref)=upper(i.item) where i.resref=?", (ref,)).fetchone()
+        print(f"\n## Награда за убийство {ref} [I]\n- XP: пул {pool} на партию; при 6 живых — {pool//6} на персонажа (остаток по 1 первым); мультикласс-штраф режет долю [V для HoF]. Поле 0x14 = {g[1]} в расчёте не участвует [V].\n- Золото в CRE: {g[0]} [F]. Предметов в инвентаре: {items_n}, сумма цен {items_p} [F]; выпадают ли они все (флаги предметов) [?].")
     print("\n| Предмет | слот | цена | название |\n|---|---|---|---|")
     for r in db.execute("select i.item, i.slot, coalesce(t.price,''), coalesce(t.name,'') from cre_item i left join e.itm t on upper(t.resref)=upper(i.item) where i.resref=?", (ref,)): print("|", " | ".join(map(str, r)), "|")
     print("\nСпеллы/умения:", [r for r in db.execute("select kind, spell from cre_spell where resref=?", (ref,))])
