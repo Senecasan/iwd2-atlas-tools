@@ -4,7 +4,7 @@
 # Запуск:
 #   py atlas_build.py build --src <папка с CRE/2DA> --out atlas_cre.db
 #   py atlas_build.py boss  --db atlas_cre.db --ext atlas_ext.db --links atlas_links.db --area AR6050 --cr 22 > boss_pack.md
-import argparse, os, sqlite3, struct, sys, collections
+import os, argparse, sqlite3, struct, sys, collections
 
 CLS = ["Barbarian","Bard","Cleric","Druid","Fighter","Monk","Paladin","Ranger","Rogue","Sorcerer","Wizard"]
 SC = ["BRD","CLR","DRD","PAL","RGR","SOR","WIZ"]   # порядок классов в таблице заклинаний
@@ -115,6 +115,9 @@ def boss(a):
     global XP_OFF
     if getattr(a, "normal", False): XP_OFF = 0
     db = sqlite3.connect(a.db); db.create_function("xp", 1, xp); db.execute("attach ? as e", (a.ext,)); db.execute("attach ? as l", (a.links,))
+    _bp = os.path.join(os.path.dirname(os.path.abspath(a.ext)), "atlas_bif.db"); HAS_BIF = os.path.isfile(_bp)
+    if HAS_BIF: db.execute("attach ? as b", (_bp,))
+    else: db.execute("attach ':memory:' as b"); db.execute("create table b.bif_res(resref text, ext text, bif text)")
     A = a.area.upper(); cr = a.cr
     print(f"# Пакет «босс в {A}» (CR цели {cr})\n\nМетки: [F] файл (override), [I] вывод, [H] гипотеза. Формула XP: пул = 35×(CR+10) на HoF [V], 35×CR на обычной [I]; делится поровну на живых, мультикласс-штраф режет долю.\n")
     print("## Область")
@@ -153,10 +156,10 @@ def boss(a):
     g = db.execute("select gold, xp14, cr, ea from cre where resref=?", (ref,)).fetchone()
     if g:
         pool = xp(g[2]); items_n, items_p = db.execute("select count(*), coalesce(sum(t.price),0) from cre_item i left join e.itm t on upper(t.resref)=upper(i.item) where i.resref=?", (ref,)).fetchone()
-        items_ok = db.execute("select count(*) from cre_item i where i.resref=? and exists(select 1 from e.res x where upper(x.resref)=upper(i.item) and x.ext='.itm')", (ref,)).fetchone()[0]
-        print(f"\n## Награда за убийство {ref} [I]\n- XP: пул {pool} на партию; при 6 живых — {pool//6} на персонажа (остаток по 1 первым); мультикласс-штраф режет долю [V для HoF]. Поле 0x14 = {g[1]} в расчёте не участвует [V].\n- Золото в CRE: {g[0]} [F]. Предметов в инвентаре: {items_n}, сумма цен {items_p} [F]; выпадают ли они все [?].\n- Файл предмета есть в override: {items_ok} из {items_n}. Без файла: {items_n-items_ok} (BIF этой базе не виден — проверить в NI [?]). Проверено в игре на HoF: лут выпал у существ, чьи предметы все с файлами (варвары AR5001) [V]; не выпал у троллей (5 из 8 предметов без файла) [V]. Флаги предметов в CRE почти всегда 0 — по ним выпадение не определяется [F].")
-    print("\n| Предмет | слот | файл в override | цена | название |\n|---|---|---|---|---|")
-    for r in db.execute("select i.item, i.slot, case when exists(select 1 from e.res x where upper(x.resref)=upper(i.item) and x.ext='.itm') then 'да' else 'НЕТ (BIF? проверить в NI)' end, coalesce(t.price,''), coalesce(t.name,'') from cre_item i left join e.itm t on upper(t.resref)=upper(i.item) where i.resref=?", (ref,)): print("|", " | ".join(map(str, r)), "|")
+        items_ok = db.execute("select count(*) from cre_item i where i.resref=? and (exists(select 1 from e.res x where upper(x.resref)=upper(i.item) and x.ext='.itm') or exists(select 1 from b.bif_res y where y.resref=upper(i.item) and y.ext='ITM'))", (ref,)).fetchone()[0]
+        print(f"\n## Награда за убийство {ref} [I]\n- XP: пул {pool} на партию; при 6 живых — {pool//6} на персонажа (остаток по 1 первым); мультикласс-штраф режет долю [V для HoF]. Поле 0x14 = {g[1]} в расчёте не участвует [V].\n- Золото в CRE: {g[0]} [F]. Предметов в инвентаре: {items_n}, сумма цен {items_p} [F]; выпадают ли они все [?].\n- Файл предмета есть в override: {items_ok} из {items_n}. Без файла: {items_n-items_ok} ({'слой BIF учтён по chitin.key [F]' if HAS_BIF else 'BIF не учтён: нет atlas_bif.db (us_key_index.py) [?]'}). Проверено в игре на HoF: лут выпал у существ, чьи предметы все с файлами (варвары AR5001) [V]; не выпал у троллей (5 из 8 предметов без файла) [V]. Флаги предметов в CRE почти всегда 0 — по ним выпадение не определяется [F].")
+    print("\n| Предмет | слот | файл (слой) | цена | название |\n|---|---|---|---|---|")
+    for r in db.execute("select i.item, i.slot, case when exists(select 1 from e.res x where upper(x.resref)=upper(i.item) and x.ext='.itm') then 'override' when exists(select 1 from b.bif_res y where y.resref=upper(i.item) and y.ext='ITM') then 'BIF' else 'НЕТ' end, coalesce(t.price,''), coalesce(t.name,'') from cre_item i left join e.itm t on upper(t.resref)=upper(i.item) where i.resref=?", (ref,)): print("|", " | ".join(map(str, r)), "|")
     print("\nСпеллы/умения:", [r for r in db.execute("select kind, spell from cre_spell where resref=?", (ref,))])
     if a.spl:
         db.execute("attach ? as s", (a.spl,))
