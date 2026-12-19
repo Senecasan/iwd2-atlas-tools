@@ -196,6 +196,31 @@ def boss(a):
             if ef: print(f"- {it}: " + "; ".join(f"ab{x[0]} op{x[1]} p1={x[2]} {x[5]}d{x[6]}" + (f" >{x[7]}" if x[7] else "") for x in ef))
     print("Сопротивления (знаковые; ≥128 в старой базе пересчитаны) [F]:", [(k, v-256 if v>127 else v) for k, v in db.execute("select kind,val from cre_resist where resref=?", (ref,))])
     print("Встроенные эффекты (opcode, p1, p2, resource):", [r for r in db.execute("select opcode,p1,p2,resource from cre_effect where resref=?", (ref,))])
+    LUA_NOTE = {
+        "MEAPRBON": "пересчёт SR/APR/крит-иммунитета/AC/скорости/Finesse (E7) [F, прочитано]",
+        "MESETAPR": "задаёт APR (флаг 0x10000 — финальный) [F, читается в MEAPRBON]",
+        "MECRITIM": "крит-иммунитет +1/−1 [F, читается в MEAPRBON]",
+        "MESAFESP": "отмена заклинания по «безопасному уровню» (spell state 235) [F, прочитано]",
+        "MESPLPR2": "условная защита от спелла по типу цели (раса/animation/мировоззрение) [F, прочитано]",
+        "MEONCAST": "запись баффов при касте [F, прочитано частично]",
+        "EXDAMAGE": "урон с бонусом стата/спас-бонусом [F, прочитано частично]",
+        "EXMETALV": "метамагия [F, прочитано частично]",
+    }
+    def lua_rows(rows):
+        out = {}
+        for r_ in rows:
+            if r_: out[r_] = out.get(r_, 0) + 1
+        return out
+    print("\n### Lua-эффекты (опкод 500 → функция IEex) [F]; смысл — реестр E7")
+    lr = lua_rows([r[0] for r in db.execute("select resource from cre_effect where resref=? and opcode=500", (ref,))])
+    if not lr: print("- в CRE опкода 500 нет")
+    for fn, n in sorted(lr.items()):
+        print(f"- CRE: `{fn}` ×{n} — " + LUA_NOTE.get(fn, "функция не прочитана [?]"))
+    if a.spl:
+        for (sp,) in db.execute("select distinct spell from cre_spell where resref=? and spell is not null", (ref,)).fetchall():
+            for fn, n in sorted(lua_rows([r[0] for r in db.execute("select resource from s.spl_effect where resref=? and opcode=500", (sp,))]).items()):
+                if fn in ("EXMETALV", "MEONCAST"): continue  # служебные обёртки на каждом спелле (шум)
+                print(f"- SPL {sp}: `{fn}` ×{n} — " + LUA_NOTE.get(fn, "функция не прочитана [?]"))
     print("\n## Скрипты и переменные области (слой связей) [F]")
     scr = set()
     for r in db.execute("select scr_override,scr_special3,scr_special2,scr_combat,scr_movement,scr_team,scr_special1 from l.link_are_actor where upper(area)=?", (A,)):
