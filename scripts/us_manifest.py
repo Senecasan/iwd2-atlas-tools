@@ -27,7 +27,7 @@ def components(log):
     return out
 def counts(d):
     res = []
-    for f in sorted(glob.glob(os.path.join(d, "atlas_*.db"))):
+    for f in sorted(glob.glob(os.path.join(d, "atlas*.db"))):
         if os.path.basename(f) == "atlas_manifest.db": continue
         if not re.fullmatch(r"atlas(_(cre|ext|links|spl|bif))?\.db", os.path.basename(f)):
             res.append((os.path.basename(f), "_backup_file", os.path.getsize(f))); continue  # старые копии не считаем
@@ -48,6 +48,10 @@ def main():
             old = kv.get("sha1:" + f); new = cur[f][0] if cur[f] else None
             st = "совпадает" if old == new else "ИЗМЕНИЛСЯ"; bad += old != new
             print(f"- {f}: {st}")
+        gm = max((cur[f][2] for f in FILES if cur[f]), default="")
+        print("\nВозраст баз (mtime базы < mtime последнего файла игры = данные могли устареть) [F]:")
+        for k, v in sorted(kv.items()):
+            if k.startswith("dbmtime:"): print(f"- {k[8:]}: {v}" + ("  <-- старше игры" if v < gm else ""))
         print("\nВЫВОД: " + ("база актуальна по хешам [F]" if not bad else f"изменено файлов: {bad} — пересобрать (atlas_refresh/rebuild) [F]"))
         return
     db = sqlite3.connect(mp)
@@ -58,6 +62,9 @@ def main():
         if v: kv["sha1:" + f], kv["size:" + f], kv["mtime:" + f] = v[0], str(v[1]), v[2]
     db.executemany("insert into manifest values(?,?)", kv.items())
     comp = components(os.path.join(a.game, "WeiDU.log")); db.executemany("insert into components values(?,?,?)", comp)
+    for f in ("atlas", "atlas_cre", "atlas_ext", "atlas_links", "atlas_spl", "atlas_bif"):
+        q = os.path.join(a.dir, f + ".db")
+        if os.path.isfile(q): db.execute("insert into manifest values(?,?)", ("dbmtime:" + f + ".db", datetime.datetime.fromtimestamp(os.path.getmtime(q)).isoformat(timespec="seconds")))
     cn = counts(a.dir); db.executemany("insert into table_counts values(?,?,?)", cn); db.commit()
     print(f"манифест: схема {SCHEMA}; файлов хеш: {sum(1 for v in cur.values() if v)}/{len(FILES)}; компонентов WeiDU: {len(comp)}; таблиц: {len(cn)} -> {mp}")
 if __name__ == "__main__": main()
