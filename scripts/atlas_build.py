@@ -153,9 +153,10 @@ def boss(a):
     g = db.execute("select gold, xp14, cr, ea from cre where resref=?", (ref,)).fetchone()
     if g:
         pool = xp(g[2]); items_n, items_p = db.execute("select count(*), coalesce(sum(t.price),0) from cre_item i left join e.itm t on upper(t.resref)=upper(i.item) where i.resref=?", (ref,)).fetchone()
-        print(f"\n## Награда за убийство {ref} [I]\n- XP: пул {pool} на партию; при 6 живых — {pool//6} на персонажа (остаток по 1 первым); мультикласс-штраф режет долю [V для HoF]. Поле 0x14 = {g[1]} в расчёте не участвует [V].\n- Золото в CRE: {g[0]} [F]. Предметов в инвентаре: {items_n}, сумма цен {items_p} [F]; выпадают ли они все (флаги предметов) [?].")
-    print("\n| Предмет | слот | цена | название |\n|---|---|---|---|")
-    for r in db.execute("select i.item, i.slot, coalesce(t.price,''), coalesce(t.name,'') from cre_item i left join e.itm t on upper(t.resref)=upper(i.item) where i.resref=?", (ref,)): print("|", " | ".join(map(str, r)), "|")
+        items_ok = db.execute("select count(*) from cre_item i where i.resref=? and exists(select 1 from e.res x where upper(x.resref)=upper(i.item) and x.ext='.itm')", (ref,)).fetchone()[0]
+        print(f"\n## Награда за убийство {ref} [I]\n- XP: пул {pool} на партию; при 6 живых — {pool//6} на персонажа (остаток по 1 первым); мультикласс-штраф режет долю [V для HoF]. Поле 0x14 = {g[1]} в расчёте не участвует [V].\n- Золото в CRE: {g[0]} [F]. Предметов в инвентаре: {items_n}, сумма цен {items_p} [F]; выпадают ли они все [?].\n- Файл предмета есть в override: {items_ok} из {items_n}. Без файла: {items_n-items_ok} (BIF этой базе не виден — проверить в NI [?]). Проверено в игре на HoF: лут выпал у существ, чьи предметы все с файлами (варвары AR5001) [V]; не выпал у троллей (5 из 8 предметов без файла) [V]. Флаги предметов в CRE почти всегда 0 — по ним выпадение не определяется [F].")
+    print("\n| Предмет | слот | файл в override | цена | название |\n|---|---|---|---|---|")
+    for r in db.execute("select i.item, i.slot, case when exists(select 1 from e.res x where upper(x.resref)=upper(i.item) and x.ext='.itm') then 'да' else 'НЕТ (BIF? проверить в NI)' end, coalesce(t.price,''), coalesce(t.name,'') from cre_item i left join e.itm t on upper(t.resref)=upper(i.item) where i.resref=?", (ref,)): print("|", " | ".join(map(str, r)), "|")
     print("\nСпеллы/умения:", [r for r in db.execute("select kind, spell from cre_spell where resref=?", (ref,))])
     if a.spl:
         db.execute("attach ? as s", (a.spl,))
