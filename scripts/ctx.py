@@ -15,6 +15,9 @@ p = sp.add_parser("forest"); p.add_argument("--cr", type=int, default=0)
 p = sp.add_parser("refs"); p.add_argument("resref")
 p = sp.add_parser("dangling")
 p = sp.add_parser("manifest")
+p = sp.add_parser("get"); p.add_argument("resref")
+p = sp.add_parser("similar"); p.add_argument("resref"); p.add_argument("--n", type=int, default=15)
+p = sp.add_parser("uses"); p.add_argument("resref")
 p = sp.add_parser("sql"); p.add_argument("query")
 a = ap.parse_args()
 if a.normal: B.XP_OFF = 0
@@ -41,6 +44,64 @@ create temp view v_actor as
   select upper(a.area) area, a.name actor, upper(a.cre) cre, c.ea, c.cr, c.hp, c.ac from l.link_are_actor a join cre c on c.resref=upper(a.cre);
 """)
 
+if a.cmd == "uses": a.cmd = "refs"  # uses = refs (одно и то же: кто ссылается на ресурс)
+if a.cmd in ("get", "similar"):
+    R = a.resref.upper()
+    kinds = [r[0] for r in db.execute("select distinct ext from e.res where upper(resref)=?", (R,))]
+    inCre = db.execute("select 1 from cre where resref=?", (R,)).fetchone(); inSpl = db.execute("select 1 from s.spl where resref=?", (R,)).fetchone()
+    inItm = db.execute("select 1 from e.itm where upper(resref)=?", (R,)).fetchone(); inSto = db.execute("select 1 from e.sto where upper(resref)=?", (R,)).fetchone()
+    inAre = db.execute("select 1 from e.are where upper(area)=?", (R,)).fetchone()
+    types = [t for t, ok in (("CRE", inCre), ("ITM", inItm), ("SPL", inSpl), ("STO", inSto), ("ARE", inAre)) if ok]
+    if not types: sys.exit(f"{R}: в базах не найден как CRE/ITM/SPL/STO/ARE (файлы в реестре e.res: {kinds or 'нет'}) [?]")
+    def fx_lines(rows):
+        for op, p1, res in rows:
+            note = B.LUA_NOTE.get(res, "") if op == 500 else ""
+            yield f"op{op} p1={p1}" + (f" >{res}" if res else "") + (f" — {note}" if note else "")
+    if a.cmd == "get":
+        print(f"# {R}: тип(ы) {', '.join(types)} [F]; файлы в реестре: " + "; ".join(f"{r[0]} [{r[1]}]" for r in db.execute("select ext, layer from e.res where upper(resref)=?", (R,))) + "\n")
+        if "CRE" in types:
+            c = db.execute("select name, cr, hp, ac, ea, race, class, gold, kill_xp_party, scr_override, scr_combat, dialog from v_creature where resref=?", (R,)).fetchone()
+            print("## CRE [F, override]\n| поле | значение |\n|---|---|")
+            for k, v in zip(("имя", "CR", "HP", "AC", "EA", "раса", "класс", "gold(поле)", "XP пула партии (HoF)", "scr_override", "scr_combat", "dialog"), c): print(f"| {k} | {v} |")
+            print("\nКлассы:", db.execute("select group_concat(class||':'||lvl) from cre_class where resref=?", (R,)).fetchone()[0])
+            print("Где стоит:", db.execute("select group_concat(area||'/'||actor) from v_actor where cre=?", (R,)).fetchone()[0])
+            print("\n### Предметы в слотах (файл: override|BIF|нет → ключ RT?)")
+            for slot, it in db.execute("select slot, item from cre_item where resref=?", (R,)).fetchall():
+                f = db.execute("select layer from e.res where upper(resref)=? and ext='.itm'", (it.upper(),)).fetchone()
+                print(f"- {slot}: {it} — " + (f[0] if f else "нет файла (ключ RT? см. refs/dangling)"))
+            print("\n### Эффекты в CRE"); [print("-", x) for x in fx_lines(db.execute("select opcode, p1, resource from cre_effect where resref=?", (R,)))]
+            print("\n### Заклинания/умения:", [r for r in db.execute("select kind, spell from cre_spell where resref=?", (R,))][:60])
+        if "ITM" in types:
+            i = db.execute("select name, item_type, price, weight, n_abilities, description from e.itm where upper(resref)=?", (R,)).fetchone()
+            print("## ITM [F]\n| поле | значение |\n|---|---|"); [print(f"| {k} | {v} |") for k, v in zip(("имя", "тип", "цена", "вес", "способностей", "описание"), (i[0], i[1], i[2], i[3], i[4], (i[5] or "")[:200].replace("\n", " ")))]
+            print("\n### Эффекты"); [print("-", x) for x in fx_lines(db.execute("select opcode, p1, resource from e.itm_effect where upper(resref)=? order by grp, ab, seq", (R,)))]
+            print("\nУ существ:", db.execute("select count(distinct resref) from cre_item where upper(item)=?", (R,)).fetchone()[0], "| в магазинах:", db.execute("select count(distinct store) from e.sto_sale where upper(item)=?", (R,)).fetchone()[0], "| в RT:", db.execute("select count(*) from l.link_rt_rows where upper(item)=?", (R,)).fetchone()[0])
+        if "SPL" in types:
+            i = db.execute("select name, spell_type, level, school, n_abilities, description from s.spl where resref=?", (R,)).fetchone()
+            print("## SPL [F]\n| поле | значение |\n|---|---|"); [print(f"| {k} | {v} |") for k, v in zip(("имя", "тип", "уровень", "школа", "способностей", "описание"), (i[0], i[1], i[2], i[3], i[4], (i[5] or "")[:200].replace("\n", " ")))]
+            print("\n### Эффекты"); [print("-", x) for x in fx_lines(db.execute("select opcode, p1, resource from s.spl_effect where resref=? order by grp desc, ab, seq", (R,)))]
+        if "STO" in types:
+            st = db.execute("select name, type, sell_markup, buy_markup from e.sto where upper(resref)=?", (R,)).fetchone()
+            print(f"## STO [F] {st}\n| предмет | запас | бесконечно |\n|---|---|---|"); [print("|", " | ".join(map(str, r)), "|") for r in db.execute("select item, stock, infinite from e.sto_sale where upper(store)=? order by seq", (R,))]
+        if "ARE" in types:
+            ar = db.execute("select * from e.are where upper(area)=?", (R,)).fetchone()
+            print(f"## ARE [F] {ar}\nАктёров: {db.execute('select count(*) from v_actor where area=?', (R,)).fetchone()[0]}; CR существ: {db.execute('select min(cr), max(cr) from v_actor where area=?', (R,)).fetchone()}")
+    else:  # similar
+        print(f"# Похожие на {R} [F; критерии ниже — [I], не метка игры]\n")
+        if "CRE" in types:
+            r0 = db.execute("select race, class, cr, general, ea from cre where resref=?", (R,)).fetchone()
+            print(f"Критерий: та же раса/класс/general/EA, CR ±2 (исходный: раса {r0[0]}, класс {r0[1]}, CR {r0[2]}).\n| CRE | имя | CR | HP | AC | области |\n|---|---|---|---|---|---|")
+            for r in db.execute("select resref, name, cr, hp, ac, areas from v_creature where resref<>? and race=? and class=? and general=? and ea=? and cr between ?-2 and ?+2 order by abs(cr-?), resref limit ?", (R, r0[0], r0[1], r0[3], r0[4], r0[2], r0[2], r0[2], a.n)): print("|", " | ".join("" if x is None else str(x) for x in r), "|")
+        elif "ITM" in types:
+            i0 = db.execute("select item_type, price from e.itm where upper(resref)=?", (R,)).fetchone()
+            print(f"Критерий: тот же тип ({i0[0]}), цена в 0,5–2×{i0[1]}.\n| ITM | имя | цена |\n|---|---|---|")
+            for r in db.execute("select resref, name, price from e.itm where upper(resref)<>? and item_type=? and price between ? and ? order by abs(price-?), resref limit ?", (R, i0[0], i0[1] // 2, i0[1] * 2, i0[1], a.n)): print("|", " | ".join("" if x is None else str(x) for x in r), "|")
+        elif "SPL" in types:
+            s0 = db.execute("select spell_type, level, school from s.spl where resref=?", (R,)).fetchone()
+            print(f"Критерий: тип/уровень/школа совпадают ({s0}).\n| SPL | имя |\n|---|---|")
+            for r in db.execute("select resref, name from s.spl where resref<>? and spell_type=? and level=? and school=? order by resref limit ?", (R, *s0, a.n)): print("|", " | ".join("" if x is None else str(x) for x in r), "|")
+        else: print("similar: для этого типа не реализовано [?]")
+    sys.exit(0)
 if a.cmd == "manifest":
     mp = os.path.join(a.dir, "atlas_manifest.db")
     if not os.path.isfile(mp): sys.exit("СТОП: нет atlas_manifest.db (py repo\\scripts\\us_manifest.py --game ... --dir ...)")
