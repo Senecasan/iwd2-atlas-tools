@@ -171,6 +171,15 @@ def boss(a):
         rt = [x[0] for x in db.execute("select distinct item from l.link_rt_rows where tbl=? and upper(row)=upper(?)", (RTT, it))]
         rts = "; ".join(f"{x} ({('0x%x' % _fl(x)) if _fl(x) is not None else '?'}, {_mv(_fl(x))})" if x != "No_Drop" else "No_Drop" for x in rt)
         print("|", it, "|", sl, "|", ly, "|", ("0x%x" % fl) if fl is not None else "", "|", _mv(fl), "|", rts, "|", pr, "|", nm, "|")
+    # --- вероятности: золото MISC07 и распределение по столбцам RT ---
+    print("\n### Ожидаемая добыча (вероятности) [I]")
+    for g1, g2, gq in db.execute("select c1, c2, count(*) from cre_item where resref=? and upper(item)='MISC07' group by c1, c2", (ref,)):
+        print(f"- Золото (MISC07 ×{gq}): диапазон {min(g1, g2)}..{max(g1, g2)} монет за стопку (c1={g1}, c2={g2}); " + ("Наблюдения (4 убийства): 130, 75, 128, 110 [V]. " if ref == "60SASHKA" else "") + "Выбор значения внутри диапазона — случайный [H]; диапазон = между c1 и c2 в любом порядке [H].")
+    for (it,) in db.execute("select distinct item from cre_item where resref=?", (ref,)).fetchall():
+        cols = [x[0] for x in db.execute("select item from l.link_rt_rows where tbl=? and upper(row)=upper(?) order by col", (RTT, it))]
+        if len(cols) < 2: continue
+        n = len(cols); nd = sum(1 for x in cols if x in ("No_Drop", "UP")); cats = collections.Counter(x for x in cols if x not in ("No_Drop", "UP", "EOL"))
+        print(f"- Ключ {it} ({RTT}, {n} столбцов): без предмета {nd} ({nd * 100 // n}%), категории: " + ", ".join(f"{k}×{v}" for k, v in cats.most_common(12)) + ". Как выбирается столбец — равновероятно [H] (4 наблюдения: свиток, арбалет, топор, ничего).")
     print("\nКлюч RT = строка таблицы RT_NORM/RT_FURY/RNDTRES: предмет в CRE — не настоящий предмет, а ключ; на HoF берётся значение из RT_FURY, на обычной — из RT_NORM; «No_Drop» = ничего. Где и когда подстановка происходит (при создании существа, IEex/Lua) [?]. Для 50TROSN/50BARW2: 124 из 143 «безфайловых» предметов базы — такие ключи [F].")
     print("\nПравило [H]: выпадает предмет с битом Movable (0x04) в ITM, после подстановки RT-ключа; согласуется с наблюдениями в игре HoF (тролли: все подставленные предметы без Movable — не выпали; варвары — выпали), не доказано. «?» = флаги не загружены (us_itm_flags.py) или предмета нет.")
     print("\nСпеллы/умения:", [r for r in db.execute("select kind, spell from cre_spell where resref=?", (ref,))])
