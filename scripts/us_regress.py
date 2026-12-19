@@ -14,6 +14,8 @@ CASES = {  # имя -> аргументы ctx.py после --dir/--out
     "get_60SASHKA": ["get", "60SASHKA"],
     "get_00POTN26": ["get", "00POTN26"],
     "get_50VENL2A": ["get", "50VENL2A"],
+    "impact_60SASHKA": ["impact", "60SASHKA"],
+    "impact_00POTN26": ["impact", "00POTN26"],
     "similar_00POTN26": ["similar", "00POTN26"],
     "sql_counts": ["sql", "select (select count(*) from cre) cre,(select count(*) from cre_item) cre_item,(select count(*) from cre_effect) cre_effect,(select count(*) from e.itm) itm,(select count(*) from s.spl) spl,(select count(*) from e.sto) sto,(select count(*) from e.are) are"],
 }

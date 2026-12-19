@@ -18,6 +18,7 @@ p = sp.add_parser("manifest")
 p = sp.add_parser("get"); p.add_argument("resref")
 p = sp.add_parser("similar"); p.add_argument("resref"); p.add_argument("--n", type=int, default=15)
 p = sp.add_parser("uses"); p.add_argument("resref")
+p = sp.add_parser("impact"); p.add_argument("resref")
 p = sp.add_parser("sql"); p.add_argument("query")
 a = ap.parse_args()
 if a.normal: B.XP_OFF = 0
@@ -105,6 +106,43 @@ if a.cmd in ("get", "similar"):
             print(f"Критерий: тип/уровень/школа совпадают ({s0}).\n| SPL | имя |\n|---|---|")
             for r in db.execute("select resref, name from s.spl where resref<>? and spell_type=? and level=? and school=? order by resref limit ?", (R, *s0, a.n)): print("|", " | ".join("" if x is None else str(x) for x in r), "|")
         else: print("similar: для этого типа не реализовано [?]")
+    sys.exit(0)
+if a.cmd == "impact":
+    R = a.resref.upper()
+    q1 = lambda sql, par=(R,): db.execute(sql, par).fetchall()
+    layers = q1("select ext, layer, sha1 from e.res where upper(resref)=?")
+    inBif = bool(db.execute("select 1 from b.bif_res where resref=?", (R,)).fetchone()) if os.path.isfile(os.path.join(a.dir, "atlas_bif.db")) else None
+    print(f"# Влияние правки {R} [F; счётчики полные, без LIMIT]\n")
+    print("Слои:", "; ".join(f"{e} [{l}]" for e, l, _ in layers) or "нет в реестре e.res", "| в BIF:", {True: "да", False: "нет", None: "не проверено (нет atlas_bif.db)"}[inBif])
+    print("Правка идёт только компонентом WeiDU `US_*` в override (перекрывает BIF); игровые файлы не правятся. Перед правкой проверить пересечение с EE/MPO (реестр C9/C10, B16) — автоматически не определяется [?].\n")
+    rows = []
+    def add(what, n, detail=""): rows.append((what, n, detail))
+    if db.execute("select 1 from cre where resref=?", (R,)).fetchone():
+        add("области (актёры)", len(q1("select 1 from v_actor where cre=?")), ", ".join(sorted({r[0] for r in q1("select area from v_actor where cre=?")})))
+        add("спавн/отдых областей", db.execute("select (select count(*) from e.are_spawn_cre where ref=?)+(select count(*) from e.are_rest_cre where ref=?)", (R, R)).fetchone()[0])
+        lc = q1("select dialog, scr_override, scr_combat, scr_special1, death1, death2, death3, f_dead, f_kill from l.link_cre where resref=?")
+        if lc:
+            dlg, so, sc, s1, d1, d2, d3, fd, fk = lc[0]
+            if dlg: add(f"диалог {dlg}: другие существа с ним", len(q1("select 1 from l.link_cre where dialog=? and resref<>?", (dlg, R))))
+            for sn in (so, sc, s1):
+                if sn and sn.upper() not in ("NONE", ""): add(f"скрипт {sn}: другие существа с ним", len(q1("select 1 from l.link_cre where (scr_override=? or scr_combat=? or scr_special1=?) and resref<>?", (sn, sn, sn, R))))
+            for v in {d1, d2, d3} - {None, ""}:
+                us = q1("select access, src_type, src from l.link_var_usage where var=?", (v,))
+                add(f"переменная смерти {v}: читают", sum(1 for u in us if u[0] == "read"), ", ".join(sorted({u[2] for u in us if u[0] == "read"})[:12]))
+                add(f"переменная смерти {v}: пишут", sum(1 for u in us if u[0] != "read"))
+        add("предметов в инвентаре (шт.)", q1("select count(*) from cre_item where resref=?")[0][0])
+    if db.execute("select 1 from e.itm where upper(resref)=?", (R,)).fetchone() or q1("select 1 from cre_item where upper(item)=? limit 1"):
+        add("существ с предметом", q1("select count(distinct resref) from cre_item where upper(item)=?")[0][0])
+        add("магазинов", q1("select count(distinct store) from e.sto_sale where upper(item)=?")[0][0], ", ".join(r[0] for r in q1("select distinct store from e.sto_sale where upper(item)=?")[:12]))
+        add("строк RT-таблиц (добыча)", q1("select count(*) from l.link_rt_rows where upper(item)=?")[0][0], ", ".join(sorted({f"{r[0]}:{r[1]}" for r in q1("select tbl,row from l.link_rt_rows where upper(item)=?")})[:12]))
+        add("диалоги (эффекты/действия)", q1("select count(*) from l.link_dlg_effect where upper(arg1)=? or upper(arg2)=? or upper(arg3)=?", (R, R, R))[0][0])
+    if db.execute("select 1 from s.spl where resref=?", (R,)).fetchone() or q1("select 1 from cre_spell where spell=? limit 1"):
+        add("существ со спеллом", q1("select count(distinct resref) from cre_spell where spell=?")[0][0])
+    add("эффекты (ITM/SPL), где ресурс — цель", q1("select count(*) from v_effect where upper(resource)=?")[0][0])
+    add("скрипты (ссылки link_script_ref)", q1("select count(*) from l.link_script_ref where upper(arg1)=?")[0][0], ", ".join(sorted({r[0] for r in q1("select script from l.link_script_ref where upper(arg1)=?")})[:12]))
+    print("| что затронуто | сколько | детали |\n|---|---|---|")
+    for w, n, d in rows: print(f"| {w} | {n} | {d} |")
+    print("\nНе покрыто (нет парсера) [?]: BCS-условия внутри блоков, ARE-контейнеры/ground items из atlas.db, Lua IEex (динамические имена), BIF-скрипты вне экспорта.")
     sys.exit(0)
 if a.cmd == "manifest":
     mp = os.path.join(a.dir, "atlas_manifest.db")
