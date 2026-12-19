@@ -14,6 +14,7 @@ p = sp.add_parser("boss"); p.add_argument("area"); p.add_argument("--cr", type=i
 p = sp.add_parser("forest"); p.add_argument("--cr", type=int, default=0)
 p = sp.add_parser("refs"); p.add_argument("resref")
 p = sp.add_parser("dangling")
+p = sp.add_parser("manifest")
 p = sp.add_parser("sql"); p.add_argument("query")
 a = ap.parse_args()
 if a.normal: B.XP_OFF = 0
@@ -40,7 +41,16 @@ create temp view v_actor as
   select upper(a.area) area, a.name actor, upper(a.cre) cre, c.ea, c.cr, c.hp, c.ac from l.link_are_actor a join cre c on c.resref=upper(a.cre);
 """)
 
-if a.cmd == "sql":
+if a.cmd == "manifest":
+    mp = os.path.join(a.dir, "atlas_manifest.db")
+    if not os.path.isfile(mp): sys.exit("СТОП: нет atlas_manifest.db (py repo\\scripts\\us_manifest.py --game ... --dir ...)")
+    m = sqlite3.connect(mp); print("# Манифест сборки Atlas [F]\n\n| ключ | значение |\n|---|---|")
+    for k, v in m.execute("select k, v from manifest order by k"): print(f"| {k} | {v} |")
+    print("\n## Компоненты WeiDU (WeiDU.log)\n| tp2 | № | название |\n|---|---|---|")
+    for r in m.execute("select * from components"): print("|", " | ".join(map(str, r)), "|")
+    print("\n## Строк в таблицах\n| база | таблица | строк |\n|---|---|---|")
+    for r in m.execute("select * from table_counts"): print("|", " | ".join(map(str, r)), "|")
+elif a.cmd == "sql":
     cur = db.execute(a.query); print(" | ".join(d[0] for d in cur.description))
     for r in cur.fetchall(): print(" | ".join(map(str, r)))
 elif a.cmd == "dangling":
