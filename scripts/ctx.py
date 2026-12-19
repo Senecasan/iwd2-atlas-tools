@@ -13,6 +13,7 @@ sp = ap.add_subparsers(dest="cmd", required=True)
 p = sp.add_parser("boss"); p.add_argument("area"); p.add_argument("--cr", type=int, required=True); p.add_argument("--ref", default="")
 p = sp.add_parser("forest"); p.add_argument("--cr", type=int, default=0)
 p = sp.add_parser("refs"); p.add_argument("resref")
+p = sp.add_parser("dangling")
 p = sp.add_parser("sql"); p.add_argument("query")
 a = ap.parse_args()
 if a.normal: B.XP_OFF = 0
@@ -42,6 +43,22 @@ create temp view v_actor as
 if a.cmd == "sql":
     cur = db.execute(a.query); print(" | ".join(d[0] for d in cur.description))
     for r in cur.fetchall(): print(" | ".join(map(str, r)))
+elif a.cmd == "dangling":
+    bp = os.path.join(a.dir, "atlas_bif.db")
+    if not os.path.isfile(bp): sys.exit("СТОП: нет atlas_bif.db (py scripts\\us_key_index.py ...)")
+    db.execute("attach database ? as b", ("file:%s?mode=ro" % bp.replace("\\", "/"),))
+    q = """select upper(i.item) it, count(*) slots, count(distinct i.resref) cres from cre_item i
+           where upper(i.item) not in (select upper(resref) from e.res where ext='.itm')
+             and upper(i.item) not in (select resref from b.bif_res where ext='ITM') group by 1"""
+    rows = db.execute(q).fetchall()
+    print("# Предметы из CRE без файла в override и BIF [F; override+KEY]\n")
+    print(f"Разных предметов: {len(rows)}; слотов: {sum(r[1] for r in rows)}\n")
+    print("По префиксу:", collections.Counter(r[0][:4] for r in rows).most_common(15), "\n")
+    print("| предмет | слотов | существ |\n|---|---|---|")
+    for r in sorted(rows, key=lambda r: -r[1])[:40]: print("|", " | ".join(map(str, r)), "|")
+    bad = {r[0] for r in rows}
+    cr = db.execute("select resref, item from cre_item").fetchall()
+    n = len({c for c, i in cr if i.upper() in bad}); print(f"\nСуществ хотя бы с одним таким предметом: {n} из {db.execute('select count(*) from cre').fetchone()[0]}")
 elif a.cmd == "refs":
     R = a.resref.upper()
     print(f"# Где встречается {R}\n\nМетки: [F] файл (override); счётчики полные, без LIMIT. «Нет строк» = нет в этих таблицах, не «нет в игре» (правило 5).\n")
