@@ -18,13 +18,12 @@ def parse(path):
     res = []
     for i in range(nr):
         name, typ, loc = struct.unpack_from("<8sHI", b, orr + 14 * i)
-        res.append((name.split(b"\0")[0].decode("latin1").upper(), TYPES.get(typ, "0x%X" % typ), bifs[loc >> 20] if (loc >> 20) < len(bifs) else "?"))
+        res.append((name.split(b"\0")[0].decode("latin1").upper(), TYPES.get(typ, "0x%X" % typ), bifs[loc >> 20] if (loc >> 20) < len(bifs) else "?", loc & 0x3FFF))
     return res
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(); ap.add_argument("--game", required=True); ap.add_argument("--out", required=True); a = ap.parse_args()
     res = parse(os.path.join(a.game, "chitin.key"))
-    if os.path.exists(a.out): os.remove(a.out)
-    db = sqlite3.connect(a.out); db.execute("create table bif_res(resref text, ext text, bif text)")
-    db.executemany("insert into bif_res values(?,?,?)", res); db.execute("create index i on bif_res(resref, ext)"); db.commit()
+    db = sqlite3.connect(a.out); db.execute("drop table if exists bif_res"); db.execute("create table bif_res(resref text, ext text, bif text, idx int)")
+    db.executemany("insert into bif_res values(?,?,?,?)", res); db.execute("create index i on bif_res(resref, ext)"); db.commit()
     import collections; c = collections.Counter(r[1] for r in res)
     print("ресурсов в BIF по KEY:", len(res), dict(c.most_common(8)))
