@@ -31,10 +31,14 @@ def swap(name):
     os.replace(new, old)
 def cre_src():
     if a.cre_src: return a.cre_src
-    try: return sqlite3.connect(db("atlas_cre.db")).execute("select v from meta where k='src'").fetchone()[0]
-    except Exception:
-        try: return sqlite3.connect(db("atlas_cre.db")).execute("select * from meta").fetchone()[-1]
-        except Exception: sys.exit("СТОП: --cre-src не задан и не найден в meta atlas_cre.db")
+    c = None
+    try:
+        c = sqlite3.connect(db("atlas_cre.db"))
+        try: return c.execute("select v from meta where k='src'").fetchone()[0]
+        except Exception: return c.execute("select * from meta").fetchone()[-1]
+    except Exception: sys.exit("СТОП: --cre-src не задан и не найден в meta atlas_cre.db")
+    finally:
+        if c: c.close()  # Windows: открытый дескриптор мешает os.replace
 def fresh(name):
     f = db(name) + ".new"
     if os.path.isfile(f): os.remove(f)

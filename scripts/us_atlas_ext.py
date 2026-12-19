@@ -181,7 +181,7 @@ else: p("\n[?] atlas.db не найдена: косвенное лечение �
 def fxline(x):
     return "    %s%s op%d p1=%d p2=%d timing=%d dur=%d dice=%dd%d res=%s prob=%d-%d" % (x[0], "" if x[1] is None else x[1], x[2], x[3], x[4], x[5], x[6], x[7], x[8], x[9] or "-", x[11], x[10])
 FX = "select grp,ab,opcode,p1,p2,timing,duration,dice_thrown,dice_sides,resource,prob1,prob2 from itm_effect where resref=? order by grp,ab,seq"
-direct = {x[0] for x in q("select distinct resref from itm_effect where " + HEAL)}
+direct = {x[0] for x in q("select distinct resref from itm_effect where " + HEAL + " or (opcode=500 and resource='MEHEALIN')")}  # MEHEALIN (IEex) = лечение, итог опкод 17 (реестр E7)
 indirect = {r for r, res, op in q("select resref,resource,opcode from itm_effect where resource<>''") if res in healspl and op != 254} - direct
 items = {r: (n or u, t, pr) for r, n, u, t, pr in q("select resref,name,unid_name,item_type,price from itm")}
 p("\n## Лечебные предметы")
