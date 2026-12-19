@@ -9,7 +9,7 @@ k = sqlite3.connect("file:%s?mode=ro" % os.path.join(a.dir, "atlas_bcs.db").repl
 k.execute("attach database ? as l", ("file:%s?mode=ro" % os.path.join(a.dir, "atlas_links.db").replace("\\", "/"),))
 both = {r[0] for r in k.execute("select upper(s.res) from bcs_script s where upper(s.res) in (select distinct upper(resref) from l.link_script)")}
 only_old = {r[0] for r in k.execute("select distinct upper(resref) from l.link_script")} - {r[0].upper() for r in k.execute("select res from bcs_script")}
-print(f"# Сверка BCS-разбор ↔ BAF-экспорт\n\nСкриптов в обеих базах: {len(both)}; только в BAF-экспорте: {len(only_old)} {sorted(only_old)[:10]}; только в новом разборе: {k.execute('select count(*) from bcs_script').fetchone()[0]-len(both)}\n")
+print(f"# Сверка BCS-разбор ↔ BAF-экспорт\n\nСкриптов в обеих базах: {len(both)}; только в BAF-экспорте: {len(only_old)} {sorted(only_old)}; только в новом разборе: {sorted({r[0] for r in k.execute('select upper(res) from bcs_script')} - both)}\n")
 new = collections.defaultdict(set); old = collections.defaultdict(set)
 for res, kind, side, val, ext in k.execute("select upper(res), kind, side, upper(val), upper(extra) from bcs_ref where kind in ('var_read','var_write','timer')"):
     acc = "write" if kind == "var_write" or (kind == "timer" and side == "A") else "read"

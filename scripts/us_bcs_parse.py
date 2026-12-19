@@ -122,9 +122,8 @@ KIND_BY_PARAM = {'DIALOGFILE': 'dialog', 'STORE': 'store', 'SCRIPTFILE': 'script
 
 
 def split_area(fn_is_action, params, s1, s2):
-    """Возвращает (name, area) для функций с S:Name/S:Area. Триггеры: s1=имя, s2=область [F образец]; действия: область(6)+имя в s1 [I]."""
-    if not fn_is_action:
-        return s1, s2
+    """(name, area) для функций с S:Name/S:Area. Две формы в файлах [F, сверка с BAF-экспортом]:
+    раздельно (s1=имя, s2=область) и склеено (s1=область(6)+имя, s2 пусто; IESDP: область всегда 6 символов)."""
     if s2 == '' and len(s1) > 6:
         return s1[6:], s1[:6]
     return s1, s2
