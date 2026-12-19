@@ -142,7 +142,7 @@ if a.cmd == "impact":
     add("скрипты (ссылки link_script_ref)", q1("select count(*) from l.link_script_ref where upper(arg1)=?")[0][0], ", ".join(sorted({r[0] for r in q1("select script from l.link_script_ref where upper(arg1)=?")})[:12]))
     print("| что затронуто | сколько | детали |\n|---|---|---|")
     for w, n, d in rows: print(f"| {w} | {n} | {d} |")
-    print("\nНе покрыто (нет парсера) [?]: BCS-условия внутри блоков, ARE-контейнеры/ground items из atlas.db, Lua IEex (динамические имена), BIF-скрипты вне экспорта.")
+    print("\nНе покрыто [?]: скрипты — в `link_script_ref` только условия Dead/Exists (188 скриптов), полного разбора триггеров и действий BCS нет (результат «0 скриптов» ≠ «нет ссылок»);  ARE-контейнеры/ground items из atlas.db, Lua IEex (динамические имена), BIF-скрипты вне экспорта.")
     sys.exit(0)
 if a.cmd == "manifest":
     mp = os.path.join(a.dir, "atlas_manifest.db")
