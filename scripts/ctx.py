@@ -53,6 +53,8 @@ if a.cmd in ("get", "similar"):
     inAre = db.execute("select 1 from e.are where upper(area)=?", (R,)).fetchone()
     types = [t for t, ok in (("CRE", inCre), ("ITM", inItm), ("SPL", inSpl), ("STO", inSto), ("ARE", inAre)) if ok]
     if not types: sys.exit(f"{R}: в базах не найден как CRE/ITM/SPL/STO/ARE (файлы в реестре e.res: {kinds or 'нет'}) [?]")
+    HAS_BIF = os.path.isfile(os.path.join(a.dir, "atlas_bif.db"))
+    if HAS_BIF: db.execute("attach database ? as b", ("file:%s?mode=ro" % os.path.join(a.dir, "atlas_bif.db").replace("\\", "/"),))
     def fx_lines(rows):
         for op, p1, res in rows:
             note = B.LUA_NOTE.get(res, "") if op == 500 else ""
@@ -60,15 +62,16 @@ if a.cmd in ("get", "similar"):
     if a.cmd == "get":
         print(f"# {R}: тип(ы) {', '.join(types)} [F]; файлы в реестре: " + "; ".join(f"{r[0]} [{r[1]}]" for r in db.execute("select ext, layer from e.res where upper(resref)=?", (R,))) + "\n")
         if "CRE" in types:
-            c = db.execute("select name, cr, hp, ac, ea, race, class, gold, kill_xp_party, scr_override, scr_combat, dialog from v_creature where resref=?", (R,)).fetchone()
+            c = db.execute("select name, cr, hp, ac, ea, race, class, gold, xp_party, scr_override, scr_combat, dialog from v_creature where resref=?", (R,)).fetchone()
             print("## CRE [F, override]\n| поле | значение |\n|---|---|")
             for k, v in zip(("имя", "CR", "HP", "AC", "EA", "раса", "класс", "gold(поле)", "XP пула партии (HoF)", "scr_override", "scr_combat", "dialog"), c): print(f"| {k} | {v} |")
             print("\nКлассы:", db.execute("select group_concat(class||':'||lvl) from cre_class where resref=?", (R,)).fetchone()[0])
             print("Где стоит:", db.execute("select group_concat(area||'/'||actor) from v_actor where cre=?", (R,)).fetchone()[0])
             print("\n### Предметы в слотах (файл: override|BIF|нет → ключ RT?)")
             for slot, it in db.execute("select slot, item from cre_item where resref=?", (R,)).fetchall():
-                f = db.execute("select layer from e.res where upper(resref)=? and ext='.itm'", (it.upper(),)).fetchone()
-                print(f"- {slot}: {it} — " + (f[0] if f else "нет файла (ключ RT? см. refs/dangling)"))
+                lay = [r[0] for r in db.execute("select distinct layer from e.res where upper(resref)=? and ext='.itm'", (it.upper(),))]
+                if HAS_BIF and db.execute("select 1 from b.bif_res where resref=? and ext='ITM'", (it.upper(),)).fetchone(): lay.append("BIF(KEY)")
+                print(f"- {slot}: {it} — " + (", ".join(lay) if lay else "нет файла (ключ RT? см. refs/dangling)") + (" [копия только в экспорте: слой в игре не подтверждён]" if lay == ["export"] else ""))
             print("\n### Эффекты в CRE"); [print("-", x) for x in fx_lines(db.execute("select opcode, p1, resource from cre_effect where resref=?", (R,)))]
             print("\n### Заклинания/умения:", [r for r in db.execute("select kind, spell from cre_spell where resref=?", (R,))][:60])
         if "ITM" in types:
