@@ -215,6 +215,12 @@ def flatten(blocks, ids_t, ids_a, objids, res):
     return conds, acts, refs
 
 
+def trim(*v):
+    v = list(v)
+    while v and not v[-1]: v.pop()
+    return [str(x) for x in v]
+
+
 def render(res, blocks, ids_t, ids_a, objids=None):
     """Текст в стиле BAF для просмотра. Не является официальной декомпиляцией."""
     L = []
@@ -223,7 +229,7 @@ def render(res, blocks, ids_t, ids_a, objids=None):
         for c in b['conds']:
             fn, ps = pick(ids_t.get(c['id']), c['s1'], c['s2']) or ('?%d' % c['id'], [])
             args = [obj_txt(c['obj'], objids)] if any(p[0] == 'O' for p in ps) else []
-            args += [str(v) for v in (c['p1'], c['p2'], c['p3']) if v] + ['"%s"' % s for s in (c['s1'], c['s2']) if s]
+            args += trim(c['p1'], c['p2'], c['p3']) + ['"%s"' % s for s in (c['s1'], c['s2']) if s]
             L.append('  %s%s(%s)' % ('!' if c['flags'] & 1 else '', fn, ', '.join(args)))
         L.append('THEN')
         for w, al in b['resps']:
@@ -233,7 +239,7 @@ def render(res, blocks, ids_t, ids_a, objids=None):
                 no = sum(1 for p in ps if p[0] == 'O')
                 act = obj_txt(a['objs'][0], objids)
                 args = [t for t in (obj_txt(o, objids) for o in a['objs'][1:1 + no]) if t]
-                args += [str(v) for v in (a['p1'], a['p2'], a['p3']) if v] + (['[%d.%d]' % (a['x'], a['y'])] if a['x'] or a['y'] else []) + ['"%s"' % s for s in (a['s1'], a['s2']) if s]
+                args += trim(a['p1'], a['p2'], a['p3']) + (['[%d.%d]' % (a['x'], a['y'])] if a['x'] or a['y'] else []) + ['"%s"' % s for s in (a['s1'], a['s2']) if s]
                 L.append('    %s%s(%s)' % ('[от %s] ' % act if act else '', fn, ', '.join(args)))
         L.append('END')
     return '\n'.join(L)

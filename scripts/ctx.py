@@ -37,6 +37,10 @@ for alias, n in (("e", "atlas_ext.db"), ("l", "atlas_links.db"), ("s", "atlas_sp
     db.execute("attach database ? as %s" % alias, ("file:%s?mode=ro" % path(n).replace("\\", "/"),))
 _bp = os.path.join(a.dir, "atlas_bif.db")
 if os.path.isfile(_bp): db.execute("attach database ? as b", ("file:%s?mode=ro" % _bp.replace("\\", "/"),))  # слой BIF: b.bif_res, b.itm_flags
+def trim_ints(*v):  # до последнего ненулевого, внутренние нули сохраняются (LevelInClassGT(…, 0, 11))
+    v = list(v)
+    while v and not v[-1]: v.pop()
+    return [str(x) for x in v]
 _kp = os.path.join(a.dir, "atlas_bcs.db")
 HAS_BCS = os.path.isfile(_kp)
 if HAS_BCS: db.execute("attach database ? as k", ("file:%s?mode=ro" % _kp.replace("\\", "/"),))  # разбор BCS: k.bcs_script/bcs_cond/bcs_act/bcs_ref
@@ -218,12 +222,12 @@ elif a.cmd == "script":
     for b in sorted(set(cs) | set(ac)):
         print("IF")
         for _, neg, fn, p1, p2, p3, s1, s2, obj in cs[b]:
-            print("  %s%s(%s)" % ("!" if neg else "", fn, ", ".join([x for x in [obj] if x] + [str(v) for v in (p1, p2, p3) if v] + ['"%s"' % s for s in (s1, s2) if s])))
+            print("  %s%s(%s)" % ("!" if neg else "", fn, ", ".join([x for x in [obj] if x] + trim_ints(p1, p2, p3) + ['"%s"' % s for s in (s1, s2) if s])))
         print("THEN")
         for (ri, w), al in sorted(ac[b].items()):
             print("  RESPONSE #%d" % w)
             for _, _, _, fn, p1, p2, p3, x, y, s1, s2, o0, o1, o2 in al:
-                print("    %s%s(%s)" % ("[от %s] " % o0 if o0 else "", fn, ", ".join([t for t in (o1, o2) if t] + [str(v) for v in (p1, p2, p3) if v] + (["[%d.%d]" % (x, y)] if x or y else []) + ['"%s"' % s for s in (s1, s2) if s])))
+                print("    %s%s(%s)" % ("[от %s] " % o0 if o0 else "", fn, ", ".join([t for t in (o1, o2) if t] + trim_ints(p1, p2, p3) + (["[%d.%d]" % (x, y)] if x or y else []) + ['"%s"' % s for s in (s1, s2) if s])))
         print("END")
     print("```")
 elif a.cmd == "boss":
