@@ -19,7 +19,9 @@ def fp(path):
 def components(log):
     out = []
     if not os.path.isfile(log): return out
-    for ln in open(log, encoding="cp1251", errors="replace"):
+    for raw in open(log, "rb"):
+        try: ln = raw.decode("utf-8")  # WeiDU.log смешанный: часть строк UTF-8, часть cp1251 (посуточно по строке)
+        except UnicodeDecodeError: ln = raw.decode("cp1251", errors="replace")
         m = re.match(r"~([^~]+)~\s+#(\d+)\s+#(\d+)\s*(?://\s*(.*))?", ln.strip())
         if m: out.append((os.path.basename(m.group(1)).upper(), int(m.group(3)), (m.group(4) or "").strip()))
     return out
@@ -27,6 +29,8 @@ def counts(d):
     res = []
     for f in sorted(glob.glob(os.path.join(d, "atlas_*.db"))):
         if os.path.basename(f) == "atlas_manifest.db": continue
+        if not re.fullmatch(r"atlas(_(cre|ext|links|spl|bif))?\.db", os.path.basename(f)):
+            res.append((os.path.basename(f), "_backup_file", os.path.getsize(f))); continue  # старые копии не считаем
         c = sqlite3.connect("file:%s?mode=ro" % f.replace("\\", "/"), uri=True)
         for (t,) in c.execute("select name from sqlite_master where type='table' and name not like 'sqlite_%'").fetchall():
             res.append((os.path.basename(f), t, c.execute('select count(*) from "%s"' % t).fetchone()[0]))
