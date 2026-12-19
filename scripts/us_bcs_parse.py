@@ -172,7 +172,8 @@ def refs_for(side, fn, params, p, objtxt):
     for k, (t, n, ref) in enumerate(ints):
         v = [p['p1'], p['p2'], p['p3']][k] if k < 3 else None
         if v is None: continue
-        if ref.upper() == 'SPELL' or n.upper() == 'SPELL': out.append(('spell_id', str(v), ''))
+        if ref.upper() == 'SPELL' or n.upper() == 'SPELL':
+            if v: out.append(('spell_id', str(v), ''))          # 0 = «нет заклинания», не ссылка
         elif n.upper() in ('STRREF', 'STRREF*'): out.append(('strref', str(v), ''))
     if objtxt['name']:
         out.append(('objname', objtxt['name'], ''))
