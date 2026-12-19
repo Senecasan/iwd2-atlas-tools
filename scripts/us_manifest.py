@@ -62,7 +62,7 @@ def main():
         if v: kv["sha1:" + f], kv["size:" + f], kv["mtime:" + f] = v[0], str(v[1]), v[2]
     db.executemany("insert into manifest values(?,?)", kv.items())
     comp = components(os.path.join(a.game, "WeiDU.log")); db.executemany("insert into components values(?,?,?)", comp)
-    for f in ("atlas", "atlas_cre", "atlas_ext", "atlas_links", "atlas_spl", "atlas_bif"):
+    for f in ("atlas", "atlas_cre", "atlas_ext", "atlas_links", "atlas_spl", "atlas_bif", "atlas_bcs"):
         q = os.path.join(a.dir, f + ".db")
         if os.path.isfile(q): db.execute("insert into manifest values(?,?)", ("dbmtime:" + f + ".db", datetime.datetime.fromtimestamp(os.path.getmtime(q)).isoformat(timespec="seconds")))
     cn = counts(a.dir); db.executemany("insert into table_counts values(?,?,?)", cn); db.commit()

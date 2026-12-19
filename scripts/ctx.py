@@ -19,6 +19,7 @@ p = sp.add_parser("get"); p.add_argument("resref")
 p = sp.add_parser("similar"); p.add_argument("resref"); p.add_argument("--n", type=int, default=15)
 p = sp.add_parser("uses"); p.add_argument("resref")
 p = sp.add_parser("impact"); p.add_argument("resref")
+p = sp.add_parser("script"); p.add_argument("resref")
 p = sp.add_parser("sql"); p.add_argument("query")
 a = ap.parse_args()
 if a.normal: B.XP_OFF = 0
@@ -36,6 +37,9 @@ for alias, n in (("e", "atlas_ext.db"), ("l", "atlas_links.db"), ("s", "atlas_sp
     db.execute("attach database ? as %s" % alias, ("file:%s?mode=ro" % path(n).replace("\\", "/"),))
 _bp = os.path.join(a.dir, "atlas_bif.db")
 if os.path.isfile(_bp): db.execute("attach database ? as b", ("file:%s?mode=ro" % _bp.replace("\\", "/"),))  # слой BIF: b.bif_res, b.itm_flags
+_kp = os.path.join(a.dir, "atlas_bcs.db")
+HAS_BCS = os.path.isfile(_kp)
+if HAS_BCS: db.execute("attach database ? as k", ("file:%s?mode=ro" % _kp.replace("\\", "/"),))  # разбор BCS: k.bcs_script/bcs_cond/bcs_act/bcs_ref
 db.executescript("""
 create temp view v_effect as
   select 'itm' src, resref, grp, ab, seq, opcode, target, power, p1, p2, timing, duration, resource, dice_thrown, dice_sides from e.itm_effect
@@ -140,9 +144,16 @@ if a.cmd == "impact":
         add("существ со спеллом", q1("select count(distinct resref) from cre_spell where spell=?")[0][0])
     add("эффекты (ITM/SPL), где ресурс — цель", q1("select count(*) from v_effect where upper(resource)=?")[0][0])
     add("скрипты (ссылки link_script_ref)", q1("select count(*) from l.link_script_ref where upper(arg1)=?")[0][0], ", ".join(sorted({r[0] for r in q1("select script from l.link_script_ref where upper(arg1)=?")})[:12]))
+    if HAS_BCS:
+        kr = q1("select kind, count(*), count(distinct res), group_concat(distinct res) from k.bcs_ref where upper(val)=? or upper(extra) like ? group by kind", (R, "%" + R + "%"))
+        for kd, n, ns, lst in kr: add(f"BCS: ссылки вида {kd}", n, f"скриптов {ns}: " + ", ".join(sorted(lst.split(","))[:12]))
+        if not kr: add("BCS: ссылки (все скрипты override+BIF)", 0)
     print("| что затронуто | сколько | детали |\n|---|---|---|")
     for w, n, d in rows: print(f"| {w} | {n} | {d} |")
-    print("\nНе покрыто [?]: скрипты — в `link_script_ref` только условия Dead/Exists (188 скриптов), полного разбора триггеров и действий BCS нет (результат «0 скриптов» ≠ «нет ссылок»);  ARE-контейнеры/ground items из atlas.db, Lua IEex (динамические имена), BIF-скрипты вне экспорта.")
+    if HAS_BCS:
+        print("\nНе покрыто [?]: ARE-контейнеры/ground items из atlas.db; Lua IEex (динамические имена); ссылки в BCS по числовому ID заклинания видны только если номер сопоставлен файлу (метка [I] в extra); имена объектов (objname) — это скриптовые имена, не обязательно resref CRE.")
+    else:
+        print("\nНе покрыто [?]: скрипты — в `link_script_ref` только условия Dead/Exists (188 скриптов), полного разбора триггеров и действий BCS нет (результат «0 скриптов» ≠ «нет ссылок»; соберите `rebuild_all.py --only bcs`);  ARE-контейнеры/ground items из atlas.db, Lua IEex (динамические имена).")
     sys.exit(0)
 if a.cmd == "manifest":
     mp = os.path.join(a.dir, "atlas_manifest.db")
@@ -191,6 +202,30 @@ elif a.cmd == "refs":
     tbl("Существо: где стоит в областях", ["область", "актёр", "EA"], "select area, actor, ea from v_actor where cre=? order by 1")
     tbl("Диалоги: эффекты/действия со ссылкой", ["диалог", "состояние", "вид", "arg1", "arg2"], "select dlg, state, kind, arg1, arg2 from l.link_dlg_effect where upper(arg1)=? or upper(arg2)=? or upper(arg3)=?", (R, R, R))
     tbl("Скрипты: эффекты и ссылки", ["скрипт", "блок", "вид", "fn", "arg1"], "select script, block, kind, fn, arg1 from l.link_script_effect where upper(arg1)=? or upper(arg2)=? or upper(arg3)=? union select script, block, kind, fn, arg1 from l.link_script_ref where upper(arg1)=?", (R, R, R, R))
+    if HAS_BCS:
+        tbl("BCS (полный разбор override+BIF): ссылки на значение", ["скрипт", "блок", "сторона", "функция", "вид", "имя/область/примечание"], "select res, blk, case side when 'C' then 'условие' else 'действие' end, fn, kind, val||' '||extra from k.bcs_ref where upper(val)=? or upper(extra) like ? order by res, blk", (R, "%" + R + "%"))
+    else:
+        print("BCS: atlas_bcs.db нет — разбор скриптов не выполнен (rebuild_all.py --only bcs) [?]\n")
+elif a.cmd == "script":
+    R = a.resref.upper()
+    if not HAS_BCS: sys.exit("СТОП: нет atlas_bcs.db (py scripts\\rebuild_all.py ... --only bcs)")
+    sc = db.execute("select layer, has_bif, bif, size, n_blocks, n_cond, n_act, err from k.bcs_script where res=?", (R,)).fetchone()
+    if not sc: sys.exit(f"{R}: в atlas_bcs.db нет (override+BIF) [?]")
+    print(f"# Скрипт {R}: слой {sc[0]}" + (" (перекрывает BIF)" if sc[0] == "override" and sc[1] else "") + f" {sc[2]}; {sc[3]} байт; блоков {sc[4]}, условий {sc[5]}, действий {sc[6]}" + (f"; ОШИБКА РАЗБОРА: {sc[7]}" if sc[7] else "") + "\n\nТекст — вид BAF по структуре BCS [F], имена функций из IDS [F]; идентификаторы объектов — числа OBJECT.IDS, пока не декодированы [?]. Не официальная декомпиляция.\n```")
+    cs = collections.defaultdict(list); ac = collections.defaultdict(lambda: collections.defaultdict(list))
+    for r in db.execute("select blk, neg, fn, p1, p2, p3, s1, s2, obj from k.bcs_cond where res=? order by blk, ord", (R,)): cs[r[0]].append(r)
+    for r in db.execute("select blk, resp, weight, fn, p1, p2, p3, x, y, s1, s2, o0, o1, o2 from k.bcs_act where res=? order by blk, resp, ord", (R,)): ac[r[0]][(r[1], r[2])].append(r)
+    for b in sorted(set(cs) | set(ac)):
+        print("IF")
+        for _, neg, fn, p1, p2, p3, s1, s2, obj in cs[b]:
+            print("  %s%s(%s)" % ("!" if neg else "", fn, ", ".join([x for x in [obj] if x] + [str(v) for v in (p1, p2, p3) if v] + ['"%s"' % s for s in (s1, s2) if s])))
+        print("THEN")
+        for (ri, w), al in sorted(ac[b].items()):
+            print("  RESPONSE #%d" % w)
+            for _, _, _, fn, p1, p2, p3, x, y, s1, s2, o0, o1, o2 in al:
+                print("    %s%s(%s)" % ("[от %s] " % o0 if o0 else "", fn, ", ".join([t for t in (o1, o2) if t] + [str(v) for v in (p1, p2, p3) if v] + (["[%d.%d]" % (x, y)] if x or y else []) + ['"%s"' % s for s in (s1, s2) if s])))
+        print("END")
+    print("```")
 elif a.cmd == "boss":
     B.boss(types.SimpleNamespace(db=path("atlas_cre.db"), ext=path("atlas_ext.db"), links=path("atlas_links.db"), spl=path("atlas_spl.db"), area=a.area, cr=a.cr, ref=a.ref))
 elif a.cmd == "forest":

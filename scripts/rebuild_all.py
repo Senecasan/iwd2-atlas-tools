@@ -5,14 +5,14 @@
 Каждая база строится во временный файл; старая копируется в --backups, затем подменяется. Сбой шага = старая база остаётся.
 НЕ пересобираются (legacy, берутся как есть): atlas.db (диалоги/граф) и atlas_links.db (связи); их возраст виден в манифесте.
 Запуск (cmd):
-  py repo\\scripts\\rebuild_all.py --game "C:\\Games\\Icewind Dale 2 (ReBuild)" --dir C:\\Games\\IWD2_Atlas_Tools --export C:\\Games\\IWD2_Atlas_Raw --spl-src <папка SPL> [--cre-src <папка CRE>] [--only bif,ext,cre,spl,manifest]
+  py repo\\scripts\\rebuild_all.py --game "C:\\Games\\Icewind Dale 2 (ReBuild)" --dir C:\\Games\\IWD2_Atlas_Tools --export C:\\Games\\IWD2_Atlas_Raw --spl-src <папка SPL> [--cre-src <папка CRE>] [--only bif,ext,cre,spl,bcs,manifest]
 --cre-src по умолчанию берётся из meta.src действующей atlas_cre.db."""
 import argparse, datetime, os, shutil, sqlite3, subprocess, sys, time
 H = os.path.dirname(os.path.abspath(__file__))
 ap = argparse.ArgumentParser()
 ap.add_argument("--game", required=True); ap.add_argument("--dir", required=True); ap.add_argument("--export", required=True)
 ap.add_argument("--cre-src", default=""); ap.add_argument("--spl-src", default="")
-ap.add_argument("--backups", default=r"C:\Games\IWD2_Atlas_Backups"); ap.add_argument("--only", default="bif,ext,cre,spl,manifest")
+ap.add_argument("--backups", default=r"C:\Games\IWD2_Atlas_Backups"); ap.add_argument("--only", default="bif,ext,cre,spl,bcs,manifest")
 ap.add_argument("--report-dir", default=""); a = ap.parse_args()
 only = set(a.only.split(",")); rep = a.report_dir or a.export
 stamp = time.strftime("%Y%m%d_%H%M%S")
@@ -56,6 +56,9 @@ if "spl" in only:
     if not a.spl_src: sys.exit("СТОП: нужен --spl-src (папка SPL)")
     o = fresh("atlas_spl.db")
     run("spl", [os.path.join(H, "atlas_spl.py"), "--src", a.spl_src, "--tlk", os.path.join(a.game, "dialog.tlk"), "--out", o]); swap("atlas_spl.db")
+if "bcs" in only:
+    o = fresh("atlas_bcs.db")
+    run("bcs", [os.path.join(H, "us_bcs_parse.py"), "--game", a.game, "--out", o]); swap("atlas_bcs.db")
 if "manifest" in only:
     run("manifest", [os.path.join(H, "us_manifest.py"), "--game", a.game, "--dir", a.dir])
 print("\nГотово. Проверка: py repo\\scripts\\ctx.py --dir %s manifest" % a.dir)
