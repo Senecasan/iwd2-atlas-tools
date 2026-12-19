@@ -157,15 +157,22 @@ def boss(a):
     if g:
         pool = xp(g[2]); items_n, items_p = db.execute("select count(*), coalesce(sum(t.price),0) from cre_item i left join e.itm t on upper(t.resref)=upper(i.item) where i.resref=?", (ref,)).fetchone()
         items_ok = db.execute("select count(*) from cre_item i where i.resref=? and (exists(select 1 from e.res x where upper(x.resref)=upper(i.item) and x.ext='.itm') or exists(select 1 from b.bif_res y where y.resref=upper(i.item) and y.ext='ITM'))", (ref,)).fetchone()[0]
-        print(f"\n## Награда за убийство {ref} [I]\n- XP: пул {pool} на партию; при 6 живых — {pool//6} на персонажа (остаток по 1 первым); мультикласс-штраф режет долю [V для HoF]. Поле 0x14 = {g[1]} в расчёте не участвует [V].\n- Золото в CRE: {g[0]} [F]. Предметов в инвентаре: {items_n}, сумма цен {items_p} [F]; выпадают ли они все [?].\n- Файл предмета есть в override: {items_ok} из {items_n}. Без файла: {items_n-items_ok} ({'слой BIF учтён по chitin.key [F]' if HAS_BIF else 'BIF не учтён: нет atlas_bif.db (us_key_index.py) [?]'}). Проверено в игре на HoF: лут выпал у существ, чьи предметы все с файлами (варвары AR5001) [V]; не выпал у троллей (5 из 8 предметов без файла) [V]. Флаги предметов в CRE почти всегда 0 — по ним выпадение не определяется [F].")
+        print(f"\n## Награда за убийство {ref} [I]\n- XP: пул {pool} на партию; при 6 живых — {pool//6} на персонажа (остаток по 1 первым); мультикласс-штраф режет долю [V для HoF]. Поле 0x14 = {g[1]} в расчёте не участвует [V].\n- Золото в CRE: {g[0]} [F]. Предметов в инвентаре: {items_n}, сумма цен {items_p} [F]; выпадают ли они все [?].\n- Файл предмета есть в override: {items_ok} из {items_n}. Без файла: {items_n-items_ok} — это, как правило, ключи RT-таблиц, а не «битые» ссылки (см. колонку RT ниже) [F]. Проверено в игре на HoF: у троллей AR5001 лут не выпал, у варваров выпал [V]. Флаги предметов в CRE почти всегда 0 — по ним выпадение не определяется [F].")
     has_fl = db.execute("select count(*) from b.sqlite_master where name='itm_flags'").fetchone()[0]
     fl_sql = "(select flags from b.itm_flags f where f.resref=upper(i.item))" if has_fl else "null"
-    print("\n| Предмет | слот | файл (слой) | флаги ITM | Movable | цена | название |\n|---|---|---|---|---|---|---|")
-    for r in db.execute("select i.item, i.slot, case when exists(select 1 from e.res x where upper(x.resref)=upper(i.item) and x.ext='.itm') then 'override' when exists(select 1 from b.bif_res y where y.resref=upper(i.item) and y.ext='ITM') then 'BIF' else 'НЕТ' end, " + fl_sql + ", coalesce(t.price,''), coalesce(t.name,'') from cre_item i left join e.itm t on upper(t.resref)=upper(i.item) where i.resref=?", (ref,)):
+    RTT = "RT_NORM" if XP_OFF == 0 else "RT_FURY"
+    print(f"\n| Предмет в CRE | слот | файл (слой) | флаги ITM | Movable | если ключ RT: → в {RTT} (флаги, Movable) | цена | название |\n|---|---|---|---|---|---|---|---|")
+    def _mv(f): return "?" if f is None else ("да" if f & 4 else "нет")
+    def _fl(n):
+        if not has_fl: return None
+        r = db.execute("select flags from b.itm_flags where resref=upper(?)", (n,)).fetchone(); return r[0] if r else None
+    for r in db.execute("select i.item, i.slot, case when exists(select 1 from e.res x where upper(x.resref)=upper(i.item) and x.ext='.itm') then 'override' when exists(select 1 from b.bif_res y where y.resref=upper(i.item) and y.ext='ITM') then 'BIF' else 'НЕТ' end, " + fl_sql + ", coalesce(t.price,''), coalesce(t.name,'') from cre_item i left join e.itm t on upper(t.resref)=upper(i.item) where i.resref=?", (ref,)).fetchall():
         it, sl, ly, fl, pr, nm = r
-        mv = "?" if fl is None else ("да" if fl & 4 else "нет")
-        print("|", it, "|", sl, "|", ly, "|", ("0x%x" % fl) if fl is not None else "", "|", mv, "|", pr, "|", nm, "|")
-    print("\nПравило [H]: выпадает, если файл есть и в ITM стоит бит Movable (0x04); согласуется с наблюдениями в игре HoF (тролли, варвары AR5001), не доказано; USHFMODB/P (Movable, но не выпали) в правило не укладываются. «?» = флаги не загружены (us_itm_flags.py) или предмета нет.")
+        rt = [x[0] for x in db.execute("select distinct item from l.link_rt_rows where tbl=? and upper(row)=upper(?)", (RTT, it))]
+        rts = "; ".join(f"{x} ({('0x%x' % _fl(x)) if _fl(x) is not None else '?'}, {_mv(_fl(x))})" if x != "No_Drop" else "No_Drop" for x in rt)
+        print("|", it, "|", sl, "|", ly, "|", ("0x%x" % fl) if fl is not None else "", "|", _mv(fl), "|", rts, "|", pr, "|", nm, "|")
+    print("\nКлюч RT = строка таблицы RT_NORM/RT_FURY/RNDTRES: предмет в CRE — не настоящий предмет, а ключ; на HoF берётся значение из RT_FURY, на обычной — из RT_NORM; «No_Drop» = ничего. Где и когда подстановка происходит (при создании существа, IEex/Lua) [?]. Для 50TROSN/50BARW2: 124 из 143 «безфайловых» предметов базы — такие ключи [F].")
+    print("\nПравило [H]: выпадает предмет с битом Movable (0x04) в ITM, после подстановки RT-ключа; согласуется с наблюдениями в игре HoF (тролли: все подставленные предметы без Movable — не выпали; варвары — выпали), не доказано. «?» = флаги не загружены (us_itm_flags.py) или предмета нет.")
     print("\nСпеллы/умения:", [r for r in db.execute("select kind, spell from cre_spell where resref=?", (ref,))])
     if a.spl:
         db.execute("attach ? as s", (a.spl,))

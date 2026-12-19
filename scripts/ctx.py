@@ -51,7 +51,7 @@ elif a.cmd == "dangling":
            where upper(i.item) not in (select upper(resref) from e.res where ext='.itm')
              and upper(i.item) not in (select resref from b.bif_res where ext='ITM') group by 1"""
     rows = db.execute(q).fetchall()
-    print("# Предметы из CRE без файла в override и BIF [F; override+KEY]\n")
+    print("# Предметы из CRE без файла в override и BIF [F; override+KEY]. Это в основном ключи RT-таблиц (RT_NORM/RT_FURY), не битые ссылки\n")
     print(f"Разных предметов: {len(rows)}; слотов: {sum(r[1] for r in rows)}\n")
     print("По префиксу:", collections.Counter(r[0][:4] for r in rows).most_common(15), "\n")
     print("| предмет | слотов | существ |\n|---|---|---|")
