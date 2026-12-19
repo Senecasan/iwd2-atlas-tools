@@ -33,6 +33,8 @@ db.create_function("xp", 1, B.xp)
 db.execute("pragma busy_timeout=5000")
 for alias, n in (("e", "atlas_ext.db"), ("l", "atlas_links.db"), ("s", "atlas_spl.db")):
     db.execute("attach database ? as %s" % alias, ("file:%s?mode=ro" % path(n).replace("\\", "/"),))
+_bp = os.path.join(a.dir, "atlas_bif.db")
+if os.path.isfile(_bp): db.execute("attach database ? as b", ("file:%s?mode=ro" % _bp.replace("\\", "/"),))  # слой BIF: b.bif_res, b.itm_flags
 db.executescript("""
 create temp view v_effect as
   select 'itm' src, resref, grp, ab, seq, opcode, target, power, p1, p2, timing, duration, resource, dice_thrown, dice_sides from e.itm_effect
@@ -54,7 +56,6 @@ if a.cmd in ("get", "similar"):
     types = [t for t, ok in (("CRE", inCre), ("ITM", inItm), ("SPL", inSpl), ("STO", inSto), ("ARE", inAre)) if ok]
     if not types: sys.exit(f"{R}: в базах не найден как CRE/ITM/SPL/STO/ARE (файлы в реестре e.res: {kinds or 'нет'}) [?]")
     HAS_BIF = os.path.isfile(os.path.join(a.dir, "atlas_bif.db"))
-    if HAS_BIF: db.execute("attach database ? as b", ("file:%s?mode=ro" % os.path.join(a.dir, "atlas_bif.db").replace("\\", "/"),))
     def fx_lines(rows):
         for op, p1, res in rows:
             note = B.LUA_NOTE.get(res, "") if op == 500 else ""
@@ -120,7 +121,6 @@ elif a.cmd == "sql":
 elif a.cmd == "dangling":
     bp = os.path.join(a.dir, "atlas_bif.db")
     if not os.path.isfile(bp): sys.exit("СТОП: нет atlas_bif.db (py scripts\\us_key_index.py ...)")
-    db.execute("attach database ? as b", ("file:%s?mode=ro" % bp.replace("\\", "/"),))
     q = """select upper(i.item) it, count(*) slots, count(distinct i.resref) cres from cre_item i
            where upper(i.item) not in (select upper(resref) from e.res where ext='.itm')
              and upper(i.item) not in (select resref from b.bif_res where ext='ITM') group by 1"""
