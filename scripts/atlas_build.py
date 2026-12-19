@@ -58,7 +58,7 @@ def ingest(db, ctx, r, b):
         b[0x384], b[0x385], b[0x386], b[0x387], b[0x388], b[0x389], b[0x38F], u(0x270), u(0x28), res8(b,0x626), res8(b,0x274),
         res8(b,0x284), u(0x61A), u(0x622), kill, hashlib.sha1(b).hexdigest()))
     for i, n in enumerate(["fire","cold","elec","acid","magic","mfire","mcold","slash","crush","pierce","missile","mdmg"]):
-        if b[0x55+i]: db.execute("insert into cre_resist values(?,?,?)", (r, n, b[0x55+i]))
+        if b[0x55+i]: db.execute("insert into cre_resist values(?,?,?)", (r, n, b[0x55+i]-256 if b[0x55+i]>127 else b[0x55+i]))
     for i, n in enumerate(CLS):
         if b[0x8B+i]: db.execute("insert into cre_class values(?,?,?)", (r, n, b[0x8B+i]))
     # заклинания: 7 классов × 9 уровней, записи по 16 байт (индекс, подготовлено, осталось, ?)
@@ -169,7 +169,7 @@ def boss(a):
         for (it,) in db.execute("select item from cre_item where resref=?", (ref,)).fetchall():
             ef = db.execute("select ab,opcode,p1,p2,duration,dice_thrown,dice_sides,resource from e.itm_effect where upper(resref)=upper(?) and grp='ability' order by ab,seq limit 8", (it,)).fetchall()
             if ef: print(f"- {it}: " + "; ".join(f"ab{x[0]} op{x[1]} p1={x[2]} {x[5]}d{x[6]}" + (f" >{x[7]}" if x[7] else "") for x in ef))
-    print("Сопротивления:", [r for r in db.execute("select kind,val from cre_resist where resref=?", (ref,))])
+    print("Сопротивления (знаковые; ≥128 в старой базе пересчитаны) [F]:", [(k, v-256 if v>127 else v) for k, v in db.execute("select kind,val from cre_resist where resref=?", (ref,))])
     print("Встроенные эффекты (opcode, p1, p2, resource):", [r for r in db.execute("select opcode,p1,p2,resource from cre_effect where resref=?", (ref,))])
     print("\n## Скрипты и переменные области (слой связей) [F]")
     scr = set()
