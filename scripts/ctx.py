@@ -46,6 +46,9 @@ _kp = os.path.join(a.dir, "atlas_bcs.db")
 HAS_BCS = os.path.isfile(_kp)
 _dp = os.path.join(a.dir, "atlas_dlg.db")
 HAS_DLG = os.path.isfile(_dp)
+_rp = os.path.join(a.dir, "atlas_are.db")
+HAS_ARE = os.path.isfile(_rp)
+if HAS_ARE: db.execute("attach database ? as r", ("file:%s?mode=ro" % _rp.replace("\\", "/"),))  # разбор ARE: r.are_file/are_actor/are_script
 if HAS_DLG: db.execute("attach database ? as d", ("file:%s?mode=ro" % _dp.replace("\\", "/"),))  # разбор DLG: d.dlg_file/dlg_state/dlg_trans/dlg_ref
 if HAS_BCS: db.execute("attach database ? as k", ("file:%s?mode=ro" % _kp.replace("\\", "/"),))  # разбор BCS: k.bcs_script/bcs_cond/bcs_act/bcs_ref
 db.executescript("""
@@ -211,6 +214,10 @@ elif a.cmd == "refs":
     tbl("Диалоги: эффекты/действия со ссылкой", ["диалог", "состояние", "вид", "arg1", "arg2"], "select dlg, state, kind, arg1, arg2 from l.link_dlg_effect where upper(arg1)=? or upper(arg2)=? or upper(arg3)=?", (R, R, R))
     tbl("Скрипты: эффекты и ссылки", ["скрипт", "блок", "вид", "fn", "arg1"], "select script, block, kind, fn, arg1 from l.link_script_effect where upper(arg1)=? or upper(arg2)=? or upper(arg3)=? union select script, block, kind, fn, arg1 from l.link_script_ref where upper(arg1)=?", (R, R, R, R))
     tbl("Существа, у которых это значение стоит в слоте скрипта (cre_script)", ["существо", "слот", "смещение"], "select resref, slot, printf('0x%X', off) from cre_script where script=? order by resref, slot limit 200", (R,))
+    if HAS_ARE:
+        tbl("Актёры ARE, у которых это значение стоит в слоте скрипта (atlas_are, override+BIF)", ["область", "актёр", "CRE", "источник", "слот"], "select area, name, cre, src, slot from r.are_script where script=? order by area, idx limit 300", (R,))
+    else:
+        print("ARE: atlas_are.db нет (rebuild_all.py --only are) [?]\n")
     if HAS_BCS:
         tbl("BCS (полный разбор override+BIF): ссылки на значение", ["скрипт", "блок", "сторона", "функция", "вид", "имя/область/примечание"], "select res, blk, case side when 'C' then 'условие' else 'действие' end, fn, kind, val||' '||extra from k.bcs_ref where upper(val)=? or upper(extra) like ? order by res, blk", (R, "%" + R + "%"))
     else:

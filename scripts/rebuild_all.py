@@ -12,7 +12,7 @@ H = os.path.dirname(os.path.abspath(__file__))
 ap = argparse.ArgumentParser()
 ap.add_argument("--game", required=True); ap.add_argument("--dir", required=True); ap.add_argument("--export", required=True)
 ap.add_argument("--cre-src", default=""); ap.add_argument("--spl-src", default="")
-ap.add_argument("--backups", default=r"C:\Games\IWD2_Atlas_Backups"); ap.add_argument("--only", default="bif,ext,cre,spl,bcs,dlg,manifest")
+ap.add_argument("--backups", default=r"C:\Games\IWD2_Atlas_Backups"); ap.add_argument("--only", default="bif,ext,cre,spl,bcs,dlg,are,manifest")
 ap.add_argument("--report-dir", default=""); a = ap.parse_args()
 only = set(a.only.split(",")); rep = a.report_dir or a.export
 stamp = time.strftime("%Y%m%d_%H%M%S")
@@ -65,6 +65,9 @@ if "spl" in only:
 if "bcs" in only:
     o = fresh("atlas_bcs.db")
     run("bcs", [os.path.join(H, "us_bcs_parse.py"), "--game", a.game, "--out", o]); swap("atlas_bcs.db")
+if "are" in only:
+    o = fresh("atlas_are.db")
+    run("are", [os.path.join(H, "us_are_parse.py"), "--game", a.game, "--out", o]); swap("atlas_are.db")
 if "dlg" in only:
     o = fresh("atlas_dlg.db")
     run("dlg", [os.path.join(H, "us_dlg_parse.py"), "--game", a.game, "--out", o]); swap("atlas_dlg.db")
