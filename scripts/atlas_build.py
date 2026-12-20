@@ -26,6 +26,7 @@ SCHEMA = """
       scr_combat text, n_items int, n_eff int, kill_xp_party int, sha1 text);
     create table cre_resist(resref text, kind text, val int);
     create table cre_class(resref text, class text, lvl int);
+    create table cre_script(resref text, slot text, off int, script text);
     create table cre_spell(resref text, kind text, cls text, lvl int, idx int, spell text, mem int, rem int, ok int);
     create table cre_item(resref text, slot int, item text, c1 int, c2 int, c3 int, flags int);
     create table cre_effect(resref text, opcode int, target int, power int, p1 int, p2 int, timing int, duration int, resource text);
@@ -59,6 +60,10 @@ def ingest(db, ctx, r, b):
         b[0x52], b[0x53], b[0x54], cr, b[0x8A], b[0x266], b[0x267], b[0x268], b[0x269], b[0x26A], b[0x26B],
         b[0x384], b[0x385], b[0x386], b[0x387], b[0x388], b[0x389], b[0x38F], u(0x270), u(0x28), res8(b,0x626), res8(b,0x274),
         res8(b,0x284), u(0x61A), u(0x622), kill, hashlib.sha1(b).hexdigest()))
+    # все слоты скриптов CRE V2.2; названия special2/special3 — как в legacy 52_parse_cre.py, у IESDP на этих смещениях опечатки [?]; 0x274/0x284/0x294/0x1AC/0x1B4 однозначны
+    for off, slot in ((0x274, "override"), (0x27C, "special2"), (0x284, "combat"), (0x28C, "special3"), (0x294, "movement"), (0x1AC, "team"), (0x1B4, "special1")):
+        v = res8(b, off).upper()
+        if v and v != "NONE": db.execute("insert into cre_script values(?,?,?,?)", (r, slot, off, v))
     for i, n in enumerate(["fire","cold","elec","acid","magic","mfire","mcold","slash","crush","pierce","missile","mdmg"]):
         if b[0x55+i]: db.execute("insert into cre_resist values(?,?,?)", (r, n, b[0x55+i]-256 if b[0x55+i]>127 else b[0x55+i]))
     for i, n in enumerate(CLS):
