@@ -21,6 +21,7 @@ p = sp.add_parser("uses"); p.add_argument("resref")
 p = sp.add_parser("impact"); p.add_argument("resref")
 p = sp.add_parser("var"); p.add_argument("name")
 p = sp.add_parser("script"); p.add_argument("resref")
+p = sp.add_parser("chain"); p.add_argument("resref"); p.add_argument("--n", type=int, default=6)
 p = sp.add_parser("sql"); p.add_argument("query")
 a = ap.parse_args()
 if a.normal: B.XP_OFF = 0
@@ -281,6 +282,48 @@ elif a.cmd == "script":
                 print("    %s%s(%s)" % ("[от %s] " % o0 if o0 else "", fn, fmt(fn, sig, [o1, o2], [p1, p2, p3], x, y, s1, s2)))
         print("END")
     print("```")
+elif a.cmd == "chain":
+    # Цепочка «скрипт -> носитель -> предмет у носителя»: DECLARED (в тексте) / CARRIED (есть носитель) / STOCKED (предмет есть у носителя). OBSERVED — только игрой [V].
+    R = a.resref.upper()
+    if not HAS_BCS: sys.exit("СТОП: нет atlas_bcs.db (rebuild_all.py --only bcs)")
+    sc = db.execute("select layer, has_bif from k.bcs_script where res=?", (R,)).fetchone()
+    if not sc: sys.exit(f"{R}: в atlas_bcs.db нет (override+BIF) [?]")
+    print(f"# Цепочка скрипта {R} (слой {sc[0]}) [F; STOCKED считается по CRE (override+BIF слой merged), без учёта подмены предметов движком]\n")
+    items = collections.defaultdict(set)
+    for fn, side, val in db.execute("select fn, side, val from k.bcs_ref where res=? and kind='item'", (R,)):
+        items[val.strip().upper()].add(("усл." if side == "C" else "дейст.") + ":" + fn)
+    print("## DECLARED: предметы в тексте скрипта")
+    if not items: print("нет ссылок на предметы\n")
+    else:
+        print("| предмет | где в скрипте |\n|---|---|")
+        for it, f in sorted(items.items()): print(f"| {it} | {', '.join(sorted(f))} |")
+        print()
+    cre_c = [(r[0], r[1]) for r in db.execute("select resref, slot from cre_script where upper(script)=? order by resref, slot", (R,))]
+    are_c = [r for r in db.execute("select s.area, s.idx, s.name, s.cre, s.slot, a.diff from r.are_script s join r.are_actor a on a.area=s.area and a.idx=s.idx where upper(s.script)=? order by s.area, s.idx", (R,))] if HAS_ARE else []
+    print("## CARRIED: кто держит скрипт в слоте")
+    print(f"- существ CRE: {len(cre_c)} (разных {len({c for c, _ in cre_c})}); актёров ARE: {len(are_c)}" + ("" if HAS_ARE else " [atlas_are.db нет: rebuild_all.py --only are]"))
+    ch = db.execute("select distinct res, fn from k.bcs_ref where kind='script' and upper(val)=?", (R,)).fetchall()
+    print(f"- ссылок на этот скрипт из других BCS ({len(ch)}): " + (", ".join(f"{x[0]}:{x[1]}" for x in ch[:10]) if ch else "нет") + "\n")
+    carriers = {}
+    for c, sl in cre_c: carriers.setdefault(c.upper(), []).append("CRE:" + sl)
+    for ar, ix, nm, cr, sl, df in are_c: carriers.setdefault(cr.upper(), []).append(f"{ar}:{nm}:{sl}:d{df}")
+    if not carriers:
+        print("Носителей нет ни в слотах CRE, ни в слотах актёров ARE: скрипт никому не назначен через эти поля [F]; другие пути (Lua IEex, ChangeAIScript в DLG) не проверены [?].")
+    elif items:
+        print("## STOCKED: есть ли нужный предмет у носителя (по CRE)")
+        print("| предмет | CRE-носителей | настоящий предмет | только RT-ключ (RT_NORM / RT_FURY) | нет | примеры без предмета |\n|---|---|---|---|---|---|")
+        for it in sorted(items):
+            real = 0; kn = 0; kf = 0; no = []; 
+            for c in carriers:
+                if db.execute("select 1 from cre_item where upper(resref)=? and upper(item)=? limit 1", (c, it)).fetchone(): real += 1; continue
+                tb = {x[0] for x in db.execute("select distinct k.tbl from cre_item i join l.link_rt_rows k on upper(k.row)=upper(i.item) where upper(i.resref)=? and upper(k.item)=?", (c, it))}
+                if "RT_NORM" in tb or "RT_FURY" in tb:
+                    kn += "RT_NORM" in tb; kf += "RT_FURY" in tb
+                else: no.append(c)
+            print(f"| {it} | {len(carriers)} | {real} | {kn} / {kf} | {len(no)} | {', '.join(no[:a.n])} |")
+        print("\nЧтение: «настоящий предмет» — HasItem на живом существе может быть истинным; «только RT-ключ» — истинно лишь если движок подменяет ключ до смерти [?] (E4/E5); «нет» — условие ложно, если предмет не выдаётся иначе (диалог/скрипт) [I].")
+        print("\nПримеры носителей: " + "; ".join(f"{c} ({', '.join(v[:2])})" for c, v in list(carriers.items())[:a.n]))
+    print("\n## OBSERVED: в игре — [?] не проверено (нужен тест)")
 elif a.cmd == "boss":
     B.boss(types.SimpleNamespace(db=path("atlas_cre.db"), ext=path("atlas_ext.db"), links=path("atlas_links.db"), spl=path("atlas_spl.db"), area=a.area, cr=a.cr, ref=a.ref))
 elif a.cmd == "forest":
