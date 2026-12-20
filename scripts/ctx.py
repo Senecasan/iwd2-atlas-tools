@@ -221,6 +221,10 @@ elif a.cmd == "refs":
         tbl("Актёры ARE, у которых это значение стоит в слоте скрипта (atlas_are, override+BIF)", ["область", "актёр", "CRE", "источник", "слот"], "select area, name, cre, src, slot from r.are_script where script=? order by area, idx limit 300", (R,))
     else:
         print("ARE: atlas_are.db нет (rebuild_all.py --only are) [?]\n")
+    if os.path.isfile(os.path.join(a.dir, "atlas_2da.db")):
+        tbl("2DA (override+BIF): ячейки со значением", ["таблица", "строка", "колонка", "значение"], "select c.res, c.row_label, c.col_name, c.val from g.da_cell c where upper(c.val)=? order by c.res, c.row_idx, c.col_idx", (R,))
+    else:
+        print("2DA: atlas_2da.db нет (rebuild_all.py --only 2da) [?]\n")
     if HAS_BCS:
         tbl("BCS (полный разбор override+BIF): ссылки на значение", ["скрипт", "блок", "сторона", "функция", "вид", "имя/область/примечание"], "select res, blk, case side when 'C' then 'условие' else 'действие' end, fn, kind, val||' '||extra from k.bcs_ref where upper(val)=? or upper(extra) like ? order by res, blk", (R, "%" + R + "%"))
     else:
