@@ -18,6 +18,7 @@ CASES = {  # имя -> аргументы ctx.py после --dir/--out
     "impact_00POTN26": ["impact", "00POTN26"],
     "similar_00POTN26": ["similar", "00POTN26"],
     "script_60ATALA": ["script", "60ATALA"],
+    "var_WerewolfForm": ["var", "WerewolfForm"],
     "sql_counts": ["sql", "select (select count(*) from cre) cre,(select count(*) from cre_item) cre_item,(select count(*) from cre_effect) cre_effect,(select count(*) from e.itm) itm,(select count(*) from s.spl) spl,(select count(*) from e.sto) sto,(select count(*) from e.are) are"],
 }
 ap = argparse.ArgumentParser(); ap.add_argument("--dir", required=True); ap.add_argument("--golden", required=True); ap.add_argument("--record", action="store_true")

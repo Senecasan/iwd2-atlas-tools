@@ -19,6 +19,7 @@ p = sp.add_parser("get"); p.add_argument("resref")
 p = sp.add_parser("similar"); p.add_argument("resref"); p.add_argument("--n", type=int, default=15)
 p = sp.add_parser("uses"); p.add_argument("resref")
 p = sp.add_parser("impact"); p.add_argument("resref")
+p = sp.add_parser("var"); p.add_argument("name")
 p = sp.add_parser("script"); p.add_argument("resref")
 p = sp.add_parser("sql"); p.add_argument("query")
 a = ap.parse_args()
@@ -210,6 +211,24 @@ elif a.cmd == "refs":
         tbl("BCS (полный разбор override+BIF): ссылки на значение", ["скрипт", "блок", "сторона", "функция", "вид", "имя/область/примечание"], "select res, blk, case side when 'C' then 'условие' else 'действие' end, fn, kind, val||' '||extra from k.bcs_ref where upper(val)=? or upper(extra) like ? order by res, blk", (R, "%" + R + "%"))
     else:
         print("BCS: atlas_bcs.db нет — разбор скриптов не выполнен (rebuild_all.py --only bcs) [?]\n")
+elif a.cmd == "var":
+    V = a.name.upper()
+    print(f"# Переменная {V}: кто читает и пишет [F; без LIMIT; регистр не важен]\n")
+    if not HAS_BCS: print("BCS: atlas_bcs.db нет (rebuild_all.py --only bcs) [?]\n")
+    else:
+        rows = db.execute("select res, side, fn, kind, upper(extra) sc, count(*) n from k.bcs_ref where kind in ('var_read','var_write','timer') and upper(val)=? group by res, side, fn, kind, sc order by sc, kind, res", (V,)).fetchall()
+        print(f"## BCS (override+BIF): {len(rows)} групп, скриптов {len({r[0] for r in rows})}\n| область | вид | функция | скрипт | число |\n|---|---|---|---|---|")
+        for res, side, fn, kd, sc, n in rows[:80]: print(f"| {sc} | {kd} | {fn} | {res} | {n} |")
+        if len(rows) > 80: print(f"… ещё {len(rows)-80}")
+        print()
+    for t, sql in (("Диалоги и прочее (link_var_usage)", "select src_type, src, access, fn, n from l.link_var_usage where upper(var)=? and src_type<>'script' order by 1,2"),
+                   ("Переменные смерти существ (link_cre)", "select resref, case when upper(death1)=? then 'death1' when upper(death2)=? then 'death2' when upper(death3)=? then 'death3' when upper(f_dead)=? then 'f_dead' else 'f_kill' end from l.link_cre where upper(death1)=? or upper(death2)=? or upper(death3)=? or upper(f_dead)=? or upper(f_kill)=?")):
+        par = (V,) if "link_var_usage" in sql else (V,) * 9
+        rows = db.execute(sql, par).fetchall()
+        print(f"## {t}: {len(rows)}")
+        for r in rows[:60]: print("- " + " | ".join(map(str, r)))
+        print()
+    sys.exit(0)
 elif a.cmd == "script":
     R = a.resref.upper()
     if not HAS_BCS: sys.exit("СТОП: нет atlas_bcs.db (py scripts\\rebuild_all.py ... --only bcs)")
