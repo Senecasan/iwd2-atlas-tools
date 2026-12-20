@@ -22,6 +22,11 @@ print(f"Пар (переменная, область) без учёта дост
 print("| диалог | только в новом | только в старом |\n|---|---|---|")
 for r, nn, oo in diff[:a.n]: print(f"| {r} | {nn[:4]} | {oo[:4]} |")
 if len(diff) > a.n: print(f"\n… ещё {len(diff)-a.n}")
-gn = collections.Counter(r[0].upper() for r in d.execute("select res from dlg_ref where kind='dialog_next'")); go = collections.Counter(r[0].upper() for r in d.execute("select dlg from l.link_dlg_goto"))
+gn = collections.Counter(); go = collections.Counter(); kn = collections.Counter(); ko = collections.Counter()
+for r, e, nd in d.execute("select upper(res), is_end, upper(next_dlg) from dlg_trans"):
+    gn[r] += 1; kn['end' if e else ('same' if nd == r else 'extern')] += 1
+for r, t, td in d.execute("select upper(dlg), target_type, upper(target_dlg) from l.link_dlg_goto"):
+    go[r] += 1; ko[t] += 1
 gd = [(r, gn[r], go[r]) for r in sorted(both) if gn[r] != go[r]]
-print(f"\nПереходов (goto/Extern): диалогов с разным числом {len(gd)} из {len(both)}; примеры (диалог, новый, старый): {gd[:10]}")
+print(f"\nПереходов всего (все виды; в старых: exit+goto+…): диалогов с разным числом {len(gd)} из {len(both)}; примеры (диалог, новый, старый): {gd[:10]}")
+print(f"Виды переходов: новый {dict(kn)}; старый {dict(ko)}")
