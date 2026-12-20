@@ -39,6 +39,8 @@ def load_ctx(src):
         lists[key] = read2da(p) if p else None
     mon = next((os.path.join(src,f) for f in os.listdir(src) if f.upper()=="MONCRATE.2DA"), None)
     moncol = read2da(mon)[1] if mon else None
+    miss = [k for k, v in lists.items() if v is None] + ([] if mon else ["moncrate"])
+    if miss: print("ВНИМАНИЕ: в %s нет 2DA для: %s - имена заклинаний/XP-колонка будут пустыми (укажите --ctx на папку с 2DA, обычно override)" % (src, ", ".join(miss)), file=sys.stderr)
     return lists, moncol
 
 def ingest(db, ctx, r, b):
@@ -92,10 +94,10 @@ def ingest(db, ctx, r, b):
         db.execute("insert into cre_effect values(?,?,?,?,?,?,?,?,?)", (r, op, tg, pw, p1, p2, tm, du, res8(b, p+0x28)))
     return True
 
-def build(src, out):
+def build(src, out, ctx_dir=None):
     if os.path.exists(out): os.remove(out)
     db = sqlite3.connect(out); db.executescript(SCHEMA)
-    ctx = load_ctx(src); stats = collections.Counter()
+    ctx = load_ctx(ctx_dir or src); stats = collections.Counter()
     for f in sorted(os.listdir(src)):
         if not f.upper().endswith(".CRE"): continue
         ok = ingest(db, ctx, f[:-4].upper(), open(os.path.join(src, f), "rb").read())
@@ -257,7 +259,7 @@ def boss(a):
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(); s = ap.add_subparsers(dest="cmd")
-    b = s.add_parser("build"); b.add_argument("--src", required=True); b.add_argument("--out", required=True)
+    b = s.add_parser("build"); b.add_argument("--src", required=True); b.add_argument("--out", required=True); b.add_argument("--ctx", default=None, help="папка с 2DA (LIST*.2DA, MONCRATE.2DA); по умолчанию --src")
     p = s.add_parser("boss"); [p.add_argument(f"--{x}", required=True) for x in ("db","ext","links","area")]; p.add_argument("--cr", type=int, required=True); p.add_argument("--ref", default=""); p.add_argument("--spl", default=""); p.add_argument("--normal", action="store_true")
     a = ap.parse_args()
-    build(a.src, a.out) if a.cmd == "build" else boss(a)
+    build(a.src, a.out, a.ctx) if a.cmd == "build" else boss(a)

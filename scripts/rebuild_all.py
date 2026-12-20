@@ -54,7 +54,7 @@ if "cre" in only:
     if not src:  # действующий слой BIF+override (override перекрывает BIF)
         src = os.path.join(a.export, "merged", "CRE")
         run("merge_cre", [os.path.join(H, "us_bif_extract.py"), "--game", a.game, "--type", "CRE", "--out", src])
-    run("cre", [os.path.join(H, "atlas_build.py"), "build", "--src", src, "--out", o]); swap("atlas_cre.db")
+    run("cre", [os.path.join(H, "atlas_build.py"), "build", "--src", src, "--out", o, "--ctx", os.path.join(a.game, "override")]); swap("atlas_cre.db")
 if "spl" in only:
     spl_src = a.spl_src
     if not spl_src:  # действующий слой BIF+override в рабочую папку
