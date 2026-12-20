@@ -50,7 +50,10 @@ if "ext" in only:
     o = fresh("atlas_ext.db")
     run("ext", [os.path.join(H, "us_atlas_ext.py"), "--export", a.export, "--game", a.game, "--atlas", db("atlas.db"), "--db", o, "--report", os.path.join(rep, "us_atlas_ext.txt")]); swap("atlas_ext.db")
 if "cre" in only:
-    o = fresh("atlas_cre.db"); src = cre_src()
+    o = fresh("atlas_cre.db"); src = a.cre_src
+    if not src:  # действующий слой BIF+override (override перекрывает BIF)
+        src = os.path.join(a.export, "merged", "CRE")
+        run("merge_cre", [os.path.join(H, "us_bif_extract.py"), "--game", a.game, "--type", "CRE", "--out", src])
     run("cre", [os.path.join(H, "atlas_build.py"), "build", "--src", src, "--out", o]); swap("atlas_cre.db")
 if "spl" in only:
     spl_src = a.spl_src

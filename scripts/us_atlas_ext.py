@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # us_atlas_ext.py v1: дополнительный разбор ITM / STO / ARE / CRE-имён в ОТДЕЛЬНУЮ atlas_ext.db.
 # Только чтение игры, экспорта и atlas.db. Пишет лишь два файла: --db и --report.
-# Слой: если ресурс есть в <игра>\override, берётся он ('override'); иначе копия из экспорта ('export').
+# Слой: override > BIF (по chitin.key, 'BIF') > копия из экспорта ('export', запасной вариант).
 # Смещения: IESDP ITM V2.0, STO V9.0, ARE V9.1 (секции spawn / rest: структуры ARE V1.0), CRE (имя 0x08).
 #   py scripts\us_atlas_ext.py
 import argparse, collections, hashlib, os, sqlite3, struct, sys
@@ -11,6 +11,7 @@ ap.add_argument("--export", default=r"C:\Games\IWD2_Atlas_Raw")
 ap.add_argument("--game", default=r"C:\Games\Icewind Dale 2 (ReBuild)")
 ap.add_argument("--atlas", default=r"C:\Games\IWD2_Atlas_Tools\atlas.db")
 ap.add_argument("--db", default=r"C:\Games\IWD2_Atlas_Tools\atlas_ext.db")
+ap.add_argument("--no-bif", action="store_true", help="не читать BIF (старое поведение: только override + копии экспорта)")
 ap.add_argument("--report", default=r"C:\Games\IWD2_Atlas_Raw\us_atlas_ext.txt")
 a = ap.parse_args()
 
@@ -42,12 +43,30 @@ for root, dirs, fs in os.walk(a.export):
 def read(p):
     with open(p, "rb") as fh: return fh.read()
 
+# --- BIF по KEY: слой BIF вместо ручных копий экспорта (override > BIF > export)
+bif = {}
+if not a.no_bif and os.path.isfile(os.path.join(a.game, "chitin.key")):
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import us_key_index, us_bcs_parse as _B
+    byb = {}
+    for r_, e_, b_, i_ in us_key_index.parse(os.path.join(a.game, "chitin.key")):
+        if "." + e_.lower() in EXT: byb.setdefault(b_, []).append((r_, "." + e_.lower(), i_))
+    for b_, lst in byb.items():
+        p_ = _B.ci_path(a.game, b_)
+        if not p_: print("нет BIF:", b_); continue
+        d_, err_ = _B.read_bif(p_, [i for _, _, i in lst])
+        if err_: print(err_)
+        for r_, e_, i_ in lst:
+            if i_ in d_: bif[(r_, e_)] = (d_[i_], b_)
+
 files = []  # (resref, ext, layer, path, data, n_export_variants)
-for key in sorted(set(ov) | set(ex)):
+for key in sorted(set(ov) | set(ex) | set(bif)):
     copies = sorted(ex.get(key, []), key=lambda p: ("override" in os.path.relpath(p, a.export).lower(), len(p), p))
     nvar = len({hashlib.sha1(read(p)).hexdigest() for p in copies})
-    layer, path = ("override", ov[key]) if key in ov else ("export", copies[0])
-    files.append((key[0], key[1], layer, path, read(path), nvar))
+    if key in ov: layer, path = "override", ov[key]; data = read(path)
+    elif key in bif: layer, data, path = "BIF", bif[key][0], "BIF:" + bif[key][1]
+    else: layer, path = "export", copies[0]; data = read(path)
+    files.append((key[0], key[1], layer, path, data, nvar))
 
 # --- TLK
 tlk_path = next((p for p in [os.path.join(a.game, "dialog.tlk")] +
