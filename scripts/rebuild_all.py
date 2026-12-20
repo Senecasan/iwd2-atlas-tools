@@ -53,9 +53,12 @@ if "cre" in only:
     o = fresh("atlas_cre.db"); src = cre_src()
     run("cre", [os.path.join(H, "atlas_build.py"), "build", "--src", src, "--out", o]); swap("atlas_cre.db")
 if "spl" in only:
-    if not a.spl_src: sys.exit("СТОП: нужен --spl-src (папка SPL)")
+    spl_src = a.spl_src
+    if not spl_src:  # действующий слой BIF+override в рабочую папку
+        spl_src = os.path.join(a.export, "merged", "SPL")
+        run("merge_spl", [os.path.join(H, "us_bif_extract.py"), "--game", a.game, "--type", "SPL", "--out", spl_src])
     o = fresh("atlas_spl.db")
-    run("spl", [os.path.join(H, "atlas_spl.py"), "--src", a.spl_src, "--tlk", os.path.join(a.game, "dialog.tlk"), "--out", o]); swap("atlas_spl.db")
+    run("spl", [os.path.join(H, "atlas_spl.py"), "--src", spl_src, "--tlk", os.path.join(a.game, "dialog.tlk"), "--out", o]); swap("atlas_spl.db")
 if "bcs" in only:
     o = fresh("atlas_bcs.db")
     run("bcs", [os.path.join(H, "us_bcs_parse.py"), "--game", a.game, "--out", o]); swap("atlas_bcs.db")
