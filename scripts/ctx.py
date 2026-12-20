@@ -44,6 +44,9 @@ def trim_ints(*v):  # до последнего ненулевого, внутр
     return [str(x) for x in v]
 _kp = os.path.join(a.dir, "atlas_bcs.db")
 HAS_BCS = os.path.isfile(_kp)
+_dp = os.path.join(a.dir, "atlas_dlg.db")
+HAS_DLG = os.path.isfile(_dp)
+if HAS_DLG: db.execute("attach database ? as d", ("file:%s?mode=ro" % _dp.replace("\\", "/"),))  # разбор DLG: d.dlg_file/dlg_state/dlg_trans/dlg_ref
 if HAS_BCS: db.execute("attach database ? as k", ("file:%s?mode=ro" % _kp.replace("\\", "/"),))  # разбор BCS: k.bcs_script/bcs_cond/bcs_act/bcs_ref
 db.executescript("""
 create temp view v_effect as
@@ -211,6 +214,8 @@ elif a.cmd == "refs":
         tbl("BCS (полный разбор override+BIF): ссылки на значение", ["скрипт", "блок", "сторона", "функция", "вид", "имя/область/примечание"], "select res, blk, case side when 'C' then 'условие' else 'действие' end, fn, kind, val||' '||extra from k.bcs_ref where upper(val)=? or upper(extra) like ? order by res, blk", (R, "%" + R + "%"))
     else:
         print("BCS: atlas_bcs.db нет — разбор скриптов не выполнен (rebuild_all.py --only bcs) [?]\n")
+    if HAS_DLG:
+        tbl("DLG (полный разбор override+BIF): ссылки на значение", ["диалог", "состояние", "переход", "сторона", "функция", "вид", "примечание"], "select res, st, tr, case side when 'C' then 'условие' else 'действие' end, fn, kind, val||' '||extra from d.dlg_ref where upper(val)=? or upper(extra) like ? order by res, st, tr", (R, "%" + R + "%"))
 elif a.cmd == "var":
     V = a.name.upper()
     print(f"# Переменная {V}: кто читает и пишет [F; без LIMIT; регистр не важен]\n")
@@ -221,7 +226,12 @@ elif a.cmd == "var":
         for res, side, fn, kd, sc, n in rows[:80]: print(f"| {sc} | {kd} | {fn} | {res} | {n} |")
         if len(rows) > 80: print(f"… ещё {len(rows)-80}")
         print()
-    for t, sql in (("Диалоги и прочее (link_var_usage)", "select src_type, src, access, fn, n from l.link_var_usage where upper(var)=? and src_type<>'script' order by 1,2"),
+    if HAS_DLG:
+        rows = db.execute("select res, st, tr, side, fn, kind, upper(extra) from d.dlg_ref where kind in ('var_read','var_write','timer') and upper(val)=? order by 7, kind, res", (V,)).fetchall()
+        print(f"## Диалоги (DLG из игры, override+BIF): {len(rows)}; диалогов {len({r[0] for r in rows})}\n| область | вид | функция | диалог | состояние | переход |\n|---|---|---|---|---|---|")
+        for res, st, tr, side, fn, kd, sc in rows[:80]: print(f"| {sc} | {kd} | {fn} | {res} | {st} | {tr} |")
+        print()
+    for t, sql in (("Диалоги и прочее (legacy link_var_usage)", "select src_type, src, access, fn, n from l.link_var_usage where upper(var)=? and src_type<>'script' order by 1,2"),
                    ("Переменные смерти существ (link_cre)", "select resref, case when upper(death1)=? then 'death1' when upper(death2)=? then 'death2' when upper(death3)=? then 'death3' when upper(f_dead)=? then 'f_dead' else 'f_kill' end from l.link_cre where upper(death1)=? or upper(death2)=? or upper(death3)=? or upper(f_dead)=? or upper(f_kill)=?")):
         par = (V,) if "link_var_usage" in sql else (V,) * 9
         rows = db.execute(sql, par).fetchall()
