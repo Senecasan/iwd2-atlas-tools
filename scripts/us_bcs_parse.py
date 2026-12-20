@@ -11,7 +11,7 @@
 import argparse, os, re, sqlite3, struct, sys, time
 
 TOK = re.compile(r'"[^"]*"|\[[^\]]*\]|-?\d+|[A-Z]{2}')
-SCHEMA = "1"
+SCHEMA = "2"
 
 
 # ---------- IDS ----------
@@ -199,7 +199,7 @@ def flatten(blocks, ids_t, ids_a, objids, res):
             fn, ps = cand if cand else ('?%d' % c['id'], [])
             sig = '%s(%s)' % (fn, ','.join('%s:%s' % (t, n) for t, n, _ in ps))
             ot = obj_txt(c['obj'], objids)
-            conds.append((res, bi, ci, c['id'], fn, c['flags'] & 1, c['p1'], c['p2'], c['p3'], c['s1'], c['s2'], ot, c['flags']))
+            conds.append((res, bi, ci, c['id'], fn, c['flags'] & 1, c['p1'], c['p2'], c['p3'], c['s1'], c['s2'], ot, c['flags'], '|'.join('%s:%s' % (t, n) for t, n, _ in ps)))
             for k, v, e in refs_for('C', fn, ps, c, c['obj']):
                 refs.append((res, bi, 'C', fn, k, v, e))
         for ri, (w, al) in enumerate(b['resps']):
@@ -207,7 +207,7 @@ def flatten(blocks, ids_t, ids_a, objids, res):
                 cand = pick(ids_a.get(a['id']), a['s1'], a['s2'])
                 fn, ps = cand if cand else ('?%d' % a['id'], [])
                 ots = [obj_txt(o, objids) for o in a['objs']]
-                acts.append((res, bi, ri, ai, w, a['id'], fn, a['p1'], a['x'], a['y'], a['p2'], a['p3'], a['s1'], a['s2'], ots[0], ots[1], ots[2]))
+                acts.append((res, bi, ri, ai, w, a['id'], fn, a['p1'], a['x'], a['y'], a['p2'], a['p3'], a['s1'], a['s2'], ots[0], ots[1], ots[2], '|'.join('%s:%s' % (t, n) for t, n, _ in ps)))
                 for k, v, e in refs_for('A', fn, ps, a, a['objs'][1]):
                     refs.append((res, bi, 'A', fn, k, v, e))
                 for o in (a['objs'][0], a['objs'][2]):
@@ -326,8 +326,8 @@ def main():
     db = sqlite3.connect(tmp)
     db.executescript("""
 create table bcs_script(res text primary key, layer text, has_bif int, bif text, size int, n_blocks int, n_cond int, n_act int, err text);
-create table bcs_cond(res text, blk int, ord int, tid int, fn text, neg int, p1 int, p2 int, p3 int, s1 text, s2 text, obj text, flags int);
-create table bcs_act(res text, blk int, resp int, ord int, weight int, aid int, fn text, p1 int, x int, y int, p2 int, p3 int, s1 text, s2 text, o0 text, o1 text, o2 text);
+create table bcs_cond(res text, blk int, ord int, tid int, fn text, neg int, p1 int, p2 int, p3 int, s1 text, s2 text, obj text, flags int, sig text);
+create table bcs_act(res text, blk int, resp int, ord int, weight int, aid int, fn text, p1 int, x int, y int, p2 int, p3 int, s1 text, s2 text, o0 text, o1 text, o2 text, sig text);
 create table bcs_ref(res text, blk int, side text, fn text, kind text, val text, extra text);
 create table meta(k text primary key, v text);""")
     bifcache = {}; nerr = 0; t0 = time.time(); unk = {}
@@ -354,8 +354,8 @@ create table meta(k text primary key, v text);""")
         for x in ac:
             if x[6].startswith('?'): unk[('A', x[5])] = unk.get(('A', x[5]), 0) + 1
         db.execute('insert into bcs_script values(?,?,?,?,?,?,?,?,?)', (r, lay, hb, bifn, len(data), len(bl), len(c), len(ac), ''))
-        db.executemany('insert into bcs_cond values(?,?,?,?,?,?,?,?,?,?,?,?,?)', c)
-        db.executemany('insert into bcs_act values(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)', ac)
+        db.executemany('insert into bcs_cond values(?,?,?,?,?,?,?,?,?,?,?,?,?,?)', c)
+        db.executemany('insert into bcs_act values(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)', ac)
         db.executemany('insert into bcs_ref values(?,?,?,?,?,?,?)', rf)
     known = {r for r, e, b, i in kres if e == 'SPL'} | {os.path.splitext(f)[0].upper() for f in os.listdir(od) if f.lower().endswith('.spl')}
     PFX = {1: 'SPPR', 2: 'SPWI', 3: 'SPIN', 4: 'SPCL'}       # [I] гипотеза: номер N -> префикс по тысячам + N%1000; принимается только если файл существует

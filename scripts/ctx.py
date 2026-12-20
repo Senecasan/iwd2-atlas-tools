@@ -244,19 +244,33 @@ elif a.cmd == "script":
     if not HAS_BCS: sys.exit("СТОП: нет atlas_bcs.db (py scripts\\rebuild_all.py ... --only bcs)")
     sc = db.execute("select layer, has_bif, bif, size, n_blocks, n_cond, n_act, err from k.bcs_script where res=?", (R,)).fetchone()
     if not sc: sys.exit(f"{R}: в atlas_bcs.db нет (override+BIF) [?]")
-    print(f"# Скрипт {R}: слой {sc[0]}" + (" (перекрывает BIF)" if sc[0] == "override" and sc[1] else "") + f" {sc[2]}; {sc[3]} байт; блоков {sc[4]}, условий {sc[5]}, действий {sc[6]}" + (f"; ОШИБКА РАЗБОРА: {sc[7]}" if sc[7] else "") + "\n\nТекст — вид BAF по структуре BCS [F], имена функций из IDS [F]; идентификаторы объектов — числа OBJECT.IDS, пока не декодированы [?]. Не официальная декомпиляция.\n```")
+    print(f"# Скрипт {R}: слой {sc[0]}" + (" (перекрывает BIF)" if sc[0] == "override" and sc[1] else "") + f" {sc[2]}; {sc[3]} байт; блоков {sc[4]}, условий {sc[5]}, действий {sc[6]}" + (f"; ОШИБКА РАЗБОРА: {sc[7]}" if sc[7] else "") + "\n\nТекст — вид BAF по структуре BCS [F]; имена функций из IDS [F]; аргументы в порядке сигнатуры IDS [I]; идентификаторы объектов расшифрованы по OBJECT.IDS, фильтры объекта (F…) — сырые числа [?]. Не официальная декомпиляция.\n```")
+    HAS_SIG = any(r[1] == "sig" for r in db.execute("pragma k.table_info(bcs_cond)"))
+    def fmt(fn, sig, objs, ints, x, y, s1, s2):
+        """Аргументы в порядке сигнатуры IDS (S/I/O/P); область+имя разбираются как в разборе BCS [I]."""
+        if not sig: return ", ".join([o for o in objs if o] + [str(v) for v in ints if v] + ['"%s"' % s for s in (s1, s2) if s])
+        ps = sig.split("|"); strs = [s1, s2]
+        if any(p.startswith("S:Name") for p in ps) and s2 == "" and len(s1) > 6: strs = [s1[6:].lstrip(":"), s1[:6]]
+        io = iter(objs); ii = iter(ints); si = iter(strs); out = []
+        for p in ps:
+            t = p[:1]
+            if t == "O": o = next(io, ""); out.append(o or "-")
+            elif t == "I": out.append(str(next(ii, 0)))
+            elif t == "S": out.append('"%s"' % next(si, ""))
+            elif t == "P": out.append("[%d.%d]" % (x, y))
+        return ", ".join(out)
     cs = collections.defaultdict(list); ac = collections.defaultdict(lambda: collections.defaultdict(list))
-    for r in db.execute("select blk, neg, fn, p1, p2, p3, s1, s2, obj from k.bcs_cond where res=? order by blk, ord", (R,)): cs[r[0]].append(r)
-    for r in db.execute("select blk, resp, weight, fn, p1, p2, p3, x, y, s1, s2, o0, o1, o2 from k.bcs_act where res=? order by blk, resp, ord", (R,)): ac[r[0]][(r[1], r[2])].append(r)
+    for r in db.execute("select blk, neg, fn, p1, p2, p3, s1, s2, obj, " + ("sig" if HAS_SIG else "''") + " from k.bcs_cond where res=? order by blk, ord", (R,)): cs[r[0]].append(r)
+    for r in db.execute("select blk, resp, weight, fn, p1, p2, p3, x, y, s1, s2, o0, o1, o2, " + ("sig" if HAS_SIG else "''") + " from k.bcs_act where res=? order by blk, resp, ord", (R,)): ac[r[0]][(r[1], r[2])].append(r)
     for b in sorted(set(cs) | set(ac)):
         print("IF")
-        for _, neg, fn, p1, p2, p3, s1, s2, obj in cs[b]:
-            print("  %s%s(%s)" % ("!" if neg else "", fn, ", ".join([x for x in [obj] if x] + trim_ints(p1, p2, p3) + ['"%s"' % s for s in (s1, s2) if s])))
+        for _, neg, fn, p1, p2, p3, s1, s2, obj, sig in cs[b]:
+            print("  %s%s(%s)" % ("!" if neg else "", fn, fmt(fn, sig, [obj], [p1, p2, p3], 0, 0, s1, s2)))
         print("THEN")
         for (ri, w), al in sorted(ac[b].items()):
             print("  RESPONSE #%d" % w)
-            for _, _, _, fn, p1, p2, p3, x, y, s1, s2, o0, o1, o2 in al:
-                print("    %s%s(%s)" % ("[от %s] " % o0 if o0 else "", fn, ", ".join([t for t in (o1, o2) if t] + trim_ints(p1, p2, p3) + (["[%d.%d]" % (x, y)] if x or y else []) + ['"%s"' % s for s in (s1, s2) if s])))
+            for _, _, _, fn, p1, p2, p3, x, y, s1, s2, o0, o1, o2, sig in al:
+                print("    %s%s(%s)" % ("[от %s] " % o0 if o0 else "", fn, fmt(fn, sig, [o1, o2], [p1, p2, p3], x, y, s1, s2)))
         print("END")
     print("```")
 elif a.cmd == "boss":
