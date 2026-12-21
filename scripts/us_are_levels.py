@@ -10,7 +10,7 @@ rows = []; thr = collections.Counter()
 for f in sorted(os.listdir(od)):
     if not f.upper().endswith(".ARE"): continue
     b = open(os.path.join(od, f), "rb").read(0x60)
-    if b[:8] != b"ARE V9.1": continue
+    if b[:8] != b"AREAV9.1": continue
     r = f[:-4].upper(); l2, l3 = b[0x54], b[0x55]; thr[(l2, l3)] += 1
     h = collections.Counter(d for (d,) in db.execute("select diff from are_actor where area=?", (r,)))
     rows.append((r, l2, l3, h))
