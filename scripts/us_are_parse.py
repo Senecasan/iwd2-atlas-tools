@@ -2,13 +2,13 @@
 """us_are_parse.py: ARE V9.1 из игры (override поверх BIF) -> atlas_are.db.
 Read-only по игре. Запуск:
   py us_are_parse.py --game "C:\\Games\\Icewind Dale 2 (ReBuild)" --out C:\\Games\\IWD2_Atlas_Tools\\atlas_are.db
-Таблицы: are_file(res,layer,has_bif,size,ver,n_actors,err), are_actor(area,idx,name,x,y,flags,diff,cre,dialog,emb_off,emb_size),
+Таблицы: are_file(res,layer,has_bif,size,ver,n_actors,err,lvl2,lvl3) -- lvl2/lvl3 = байты заголовка 0x54/0x55 (пороги среднего уровня партии для уровней области 2/3, iwd2r CGameArea::Unmarshal) [F код T3]; вид v_are_actor (area_diff_mask, sp_l1..3), are_actor(area,idx,name,x,y,flags,diff,cre,dialog,emb_off,emb_size),
          are_script(area,idx,name,cre,src,off,slot,script) -- src 'actor' (слоты записи актёра ARE) или 'embedded' (слоты встроенного CRE).
 Смещения: заголовок 0x64 (актёры, dword), 0x68 (число, word); запись 0x110; диалог +0x48; слоты скриптов +0x50..+0x78 и +0x90;
 CRE +0x80; встроенный CRE +0x88 (смещение, размер) [F, IESDP ARE V9.1 + legacy 53_parse_are_actors.py].
 Имена слотов актёра (override/special3/special2/combat/movement/team/special1) взяты из legacy-парсера -- [?] по смещениям."""
 import argparse, os, sqlite3, struct, sys, time
-SCHEMA = "1"
+SCHEMA = "2"
 ACT_SLOTS = [(0x50, 'override'), (0x58, 'special3'), (0x60, 'special2'), (0x68, 'combat'), (0x70, 'movement'), (0x78, 'team'), (0x90, 'special1')]
 CRE_SLOTS = [(0x274, 'override'), (0x27C, 'special2'), (0x284, 'combat'), (0x28C, 'special3'), (0x294, 'movement'), (0x1AC, 'team'), (0x1B4, 'special1')]
 
@@ -69,11 +69,13 @@ def main():
     if os.path.exists(tmp): os.remove(tmp)
     db = sqlite3.connect(tmp)
     db.executescript("""
-create table are_file(res text primary key, layer text, has_bif int, size int, ver text, n_actors int, err text);
+create table are_file(res text primary key, layer text, has_bif int, size int, ver text, n_actors int, err text, lvl2 int, lvl3 int);
 create table are_actor(area text, idx int, name text, x int, y int, flags int, diff int, cre text, dialog text, emb_off int, emb_size int);
 create table are_script(area text, idx int, name text, cre text, src text, off int, slot text, script text);
 create index i_as on are_script(script); create index i_aa on are_actor(cre);
-create table meta(k text primary key, v text);""")
+create table meta(k text primary key, v text);
+create view v_are_actor as select a.*, a.diff area_diff_mask,
+  (a.diff&1)!=0 sp_l1, (a.diff&2)!=0 sp_l2, (a.diff&4)!=0 sp_l3, f.lvl2, f.lvl3 from are_actor a left join are_file f on f.res=a.area;""")
     cache = {}; t0 = time.time(); nerr = 0
     for b, lst in bifs.items():
         p = bp.ci_path(a.game, b)
@@ -85,12 +87,12 @@ create table meta(k text primary key, v text);""")
     for r, (lay, src, hb) in sorted(jobs.items()):
         data = cache.get(src[0], {}).get(src[1]) if lay == 'BIF' else open(src, 'rb').read()
         if data is None:
-            db.execute('insert into are_file values(?,?,?,?,?,?,?)', (r, lay, hb, 0, '', 0, 'нет данных в BIF')); nerr += 1; continue
+            db.execute('insert into are_file(res,layer,has_bif,size,ver,n_actors,err) values(?,?,?,?,?,?,?)', (r, lay, hb, 0, '', 0, 'нет данных в BIF')); nerr += 1; continue
         try:
             ver, acts, scr = parse_are(r, data)
         except ValueError as e:
-            db.execute('insert into are_file values(?,?,?,?,?,?,?)', (r, lay, hb, len(data), '', 0, str(e))); nerr += 1; continue
-        db.execute('insert into are_file values(?,?,?,?,?,?,?)', (r, lay, hb, len(data), ver, len(acts), ''))
+            db.execute('insert into are_file(res,layer,has_bif,size,ver,n_actors,err) values(?,?,?,?,?,?,?)', (r, lay, hb, len(data), '', 0, str(e))); nerr += 1; continue
+        db.execute('insert into are_file values(?,?,?,?,?,?,?,?,?)', (r, lay, hb, len(data), ver, len(acts), '', data[0x54], data[0x55]))
         db.executemany('insert into are_actor values(?,?,?,?,?,?,?,?,?,?,?)', acts)
         db.executemany('insert into are_script values(?,?,?,?,?,?,?,?)', scr)
         tot += len(acts); ts += len(scr)
