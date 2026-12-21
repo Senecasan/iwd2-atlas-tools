@@ -8,7 +8,7 @@ Read-only по игре. Запуск:
 CRE +0x80; встроенный CRE +0x88 (смещение, размер) [F, IESDP ARE V9.1 + legacy 53_parse_are_actors.py].
 Имена слотов актёра (override/special3/special2/combat/movement/team/special1) взяты из legacy-парсера -- [?] по смещениям."""
 import argparse, os, sqlite3, struct, sys, time
-SCHEMA = "3"
+SCHEMA = "4"
 ACT_SLOTS = [(0x50, 'override'), (0x58, 'special3'), (0x60, 'special2'), (0x68, 'combat'), (0x70, 'movement'), (0x78, 'team'), (0x90, 'special1')]
 CRE_SLOTS = [(0x274, 'override'), (0x27C, 'special2'), (0x284, 'combat'), (0x28C, 'special3'), (0x294, 'movement'), (0x1AC, 'team'), (0x1B4, 'special1')]
 
@@ -64,6 +64,20 @@ def parse_spawn(res, b):
     return sp, cr
 
 
+def parse_rest(res, b):
+    """Случайная встреча при отдыхе: смещение 0xD0 (dword), запись 0xE4 Б (iwd2r CAreaFileRestEncounter) [F код T3]."""
+    off, = struct.unpack_from('<I', b, 0xD0)
+    if off == 0: return None, []
+    if off + 0xE4 > len(b): raise ValueError('rest за файлом 0x%X' % off)
+    name = b[off:off + 32].split(b'\0')[0].decode('cp1251', 'replace')
+    num, dif, life, hunt, foll, maxt, act, pd, pn, fl = struct.unpack_from('<HHIHHHHHHH', b, off + 0x98)
+    w = list(b[off + 0xAE:off + 0xB8]); cr = []
+    for k in range(10):
+        r = res8(b, off + 0x48 + k * 8)
+        if r: cr.append((res, k, r, w[k], struct.unpack_from('<i', b, off + 0x20 + k * 4)[0]))
+    return (res, name, num, dif, life, hunt, foll, maxt, act, pd, pn, fl), cr
+
+
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument('--game'); ap.add_argument('--out'); ap.add_argument('--only')
     a = ap.parse_args()
@@ -91,6 +105,8 @@ create table are_file(res text primary key, layer text, has_bif int, size int, v
 create table are_actor(area text, idx int, name text, x int, y int, flags int, diff int, cre text, dialog text, emb_off int, emb_size int);
 create table are_spawn(area text, idx int, name text, x int, y int, n_cre int, difficulty int, rate int, flags int, lifespan int, hunt int, follow int, max_type int, activated int, tod int, prob_day int, prob_night int, frequency int, countdown int);
 create table are_spawn_cre(area text, idx int, slot int, cre text, weight int);
+create table are_rest(area text, name text, n_cre int, difficulty int, lifespan int, hunt int, follow int, max_type int, activated int, prob_day int, prob_night int, flags int);
+create table are_rest_cre(area text, slot int, cre text, weight int, strref int);
 create table are_script(area text, idx int, name text, cre text, src text, off int, slot text, script text);
 create index i_as on are_script(script); create index i_aa on are_actor(cre);
 create table meta(k text primary key, v text);
@@ -116,6 +132,10 @@ create view v_are_actor as select a.*, a.diff area_diff_mask,
         db.executemany('insert into are_actor values(?,?,?,?,?,?,?,?,?,?,?)', acts)
         try: sps, scs = parse_spawn(r, data)
         except ValueError as e: sps, scs = [], []; print('спавн', r, e); nerr += 1
+        try: rr, rc = parse_rest(r, data)
+        except ValueError as e: rr, rc = None, []; print('rest', r, e); nerr += 1
+        if rr: db.execute('insert into are_rest values(?,?,?,?,?,?,?,?,?,?,?,?)', rr)
+        db.executemany('insert into are_rest_cre values(?,?,?,?,?)', rc)
         db.executemany('insert into are_spawn values(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)', sps); db.executemany('insert into are_spawn_cre values(?,?,?,?,?)', scs)
         db.executemany('insert into are_script values(?,?,?,?,?,?,?,?)', scr)
         tot += len(acts); ts += len(scr)
