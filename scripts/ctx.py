@@ -21,6 +21,7 @@ p = sp.add_parser("uses"); p.add_argument("resref")
 p = sp.add_parser("impact"); p.add_argument("resref")
 p = sp.add_parser("var"); p.add_argument("name")
 p = sp.add_parser("script"); p.add_argument("resref")
+p = sp.add_parser("lua"); p.add_argument("name"); p.add_argument("--n", type=int, default=20)
 p = sp.add_parser("chain"); p.add_argument("resref"); p.add_argument("--n", type=int, default=6)
 p = sp.add_parser("sql"); p.add_argument("query")
 a = ap.parse_args()
@@ -50,6 +51,8 @@ HAS_DLG = os.path.isfile(_dp)
 _rp = os.path.join(a.dir, "atlas_are.db")
 HAS_ARE = os.path.isfile(_rp)
 if HAS_ARE: db.execute("attach database ? as r", ("file:%s?mode=ro" % _rp.replace("\\", "/"),))  # разбор ARE: r.are_file/are_actor/are_script
+_up = os.path.join(a.dir, "atlas_lua.db")
+if os.path.isfile(_up): db.execute("attach database ? as u", ("file:%s?mode=ro" % _up.replace("\\", "/"),))  # Lua: u.lua_file/lua_func/lua_hook
 _gp = os.path.join(a.dir, "atlas_2da.db")
 if os.path.isfile(_gp): db.execute("attach database ? as g", ("file:%s?mode=ro" % _gp.replace("\\", "/"),))  # 2DA игры: g.da_file/da_cell
 if HAS_DLG: db.execute("attach database ? as d", ("file:%s?mode=ro" % _dp.replace("\\", "/"),))  # разбор DLG: d.dlg_file/dlg_state/dlg_trans/dlg_ref
@@ -288,6 +291,25 @@ elif a.cmd == "script":
                 print("    %s%s(%s)" % ("[от %s] " % o0 if o0 else "", fn, fmt(fn, sig, [o1, o2], [p1, p2, p3], x, y, s1, s2)))
         print("END")
     print("```")
+elif a.cmd == "lua":
+    # Lua IEex: определения функции, вызовы из BCS, эффекты опкода 500 с таким resource, адреса в патчах
+    N = a.name
+    print(f"# Lua: {N} [F; индекс построчный, не полный парсер Lua, I]\n")
+    try:
+        defs = db.execute("select file, line, kind from u.lua_func where name=? or name like ? order by file, line", (N, "%." + N)).fetchall()
+    except sqlite3.OperationalError:
+        sys.exit("СТОП: нет atlas_lua.db (rebuild_all.py --only lua)")
+    print(f"## Определения: {len(defs)}")
+    for f_, l_, k_ in defs[:a.n]: print(f"- override\\{f_}:{l_} ({k_})")
+    print()
+    rr = db.execute("select res, blk, side, fn, val from k.bcs_ref where kind='lua' and val like ? order by res, blk", ("%" + N + "%",)).fetchall() if HAS_BCS else []
+    print(f"## Вызовы из BCS: {len(rr)}")
+    for r_ in rr[:a.n]: print(f"- {r_[0]} блок {r_[1]} {r_[2]} {r_[3]}: {r_[4][:100]}")
+    print()
+    ee = db.execute("select resref, grp, opcode, p1, p2 from v_effect where resource=? limit 200", (N,)).fetchall()
+    print(f"## Эффекты (опкод 500/402 и др.) с resource={N}: {len(ee)}")
+    for e_ in ee[:a.n]: print(f"- {e_[0]} ({e_[1]}) op{e_[2]} p1={e_[3]} p2={e_[4]}")
+    print()
 elif a.cmd == "chain":
     # Цепочка «скрипт -> носитель -> предмет у носителя»: DECLARED (в тексте) / CARRIED (есть носитель) / STOCKED (предмет есть у носителя). OBSERVED — только игрой [V].
     R = a.resref.upper()
