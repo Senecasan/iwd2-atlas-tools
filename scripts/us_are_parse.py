@@ -8,7 +8,7 @@ Read-only по игре. Запуск:
 CRE +0x80; встроенный CRE +0x88 (смещение, размер) [F, IESDP ARE V9.1 + legacy 53_parse_are_actors.py].
 Имена слотов актёра (override/special3/special2/combat/movement/team/special1) взяты из legacy-парсера -- [?] по смещениям."""
 import argparse, os, sqlite3, struct, sys, time
-SCHEMA = "2"
+SCHEMA = "3"
 ACT_SLOTS = [(0x50, 'override'), (0x58, 'special3'), (0x60, 'special2'), (0x68, 'combat'), (0x70, 'movement'), (0x78, 'team'), (0x90, 'special1')]
 CRE_SLOTS = [(0x274, 'override'), (0x27C, 'special2'), (0x284, 'combat'), (0x28C, 'special3'), (0x294, 'movement'), (0x1AC, 'team'), (0x1B4, 'special1')]
 
@@ -46,6 +46,24 @@ def parse_are(res, b):
     return ver, acts, scr
 
 
+def parse_spawn(res, b):
+    """Точки случайного спавна: смещение 0x70 (dword), число 0x74 (dword), запись 0xC8 байт (iwd2r CAreaFileRandomMonsterSpawningPoint; 0x64 -- начало CAreaFileOffsets) [F код T3, I по данным]."""
+    off, cnt = struct.unpack_from('<II', b, 0x70); sp = []; cr = []
+    if cnt == 0: return sp, cr
+    if off + cnt * 0xC8 > len(b): raise ValueError('спавн за файлом: %d x 0xC8 от 0x%X' % (cnt, off))
+    for i in range(cnt):
+        o = off + i * 0xC8
+        name = b[o:o + 32].split(b'\0')[0].decode('cp1251', 'replace')
+        x, y = struct.unpack_from('<HH', b, o + 0x20)
+        num, dif, rate, fl, life, hunt, foll, maxt, act, tod, pd, pn, freq, cd = struct.unpack_from('<HHHHIHHHHIHHII', b, o + 0x74)
+        w = list(b[o + 0x98:o + 0xA2])
+        sp.append((res, i, name, x, y, num, dif, rate, fl, life, hunt, foll, maxt, act, tod, pd, pn, freq, cd))
+        for k in range(10):
+            r = res8(b, o + 0x24 + k * 8)
+            if r: cr.append((res, i, k, r, w[k]))
+    return sp, cr
+
+
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument('--game'); ap.add_argument('--out'); ap.add_argument('--only')
     a = ap.parse_args()
@@ -71,6 +89,8 @@ def main():
     db.executescript("""
 create table are_file(res text primary key, layer text, has_bif int, size int, ver text, n_actors int, err text, lvl2 int, lvl3 int);
 create table are_actor(area text, idx int, name text, x int, y int, flags int, diff int, cre text, dialog text, emb_off int, emb_size int);
+create table are_spawn(area text, idx int, name text, x int, y int, n_cre int, difficulty int, rate int, flags int, lifespan int, hunt int, follow int, max_type int, activated int, tod int, prob_day int, prob_night int, frequency int, countdown int);
+create table are_spawn_cre(area text, idx int, slot int, cre text, weight int);
 create table are_script(area text, idx int, name text, cre text, src text, off int, slot text, script text);
 create index i_as on are_script(script); create index i_aa on are_actor(cre);
 create table meta(k text primary key, v text);
@@ -94,6 +114,9 @@ create view v_are_actor as select a.*, a.diff area_diff_mask,
             db.execute('insert into are_file(res,layer,has_bif,size,ver,n_actors,err) values(?,?,?,?,?,?,?)', (r, lay, hb, len(data), '', 0, str(e))); nerr += 1; continue
         db.execute('insert into are_file values(?,?,?,?,?,?,?,?,?)', (r, lay, hb, len(data), ver, len(acts), '', data[0x54], data[0x55]))
         db.executemany('insert into are_actor values(?,?,?,?,?,?,?,?,?,?,?)', acts)
+        try: sps, scs = parse_spawn(r, data)
+        except ValueError as e: sps, scs = [], []; print('спавн', r, e); nerr += 1
+        db.executemany('insert into are_spawn values(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)', sps); db.executemany('insert into are_spawn_cre values(?,?,?,?,?)', scs)
         db.executemany('insert into are_script values(?,?,?,?,?,?,?,?)', scr)
         tot += len(acts); ts += len(scr)
     db.execute("insert into meta values('schema',?)", (SCHEMA,)); db.commit(); db.close()
