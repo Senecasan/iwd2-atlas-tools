@@ -12,7 +12,7 @@ H = os.path.dirname(os.path.abspath(__file__))
 ap = argparse.ArgumentParser()
 ap.add_argument("--game", required=True); ap.add_argument("--dir", required=True); ap.add_argument("--export", required=True)
 ap.add_argument("--cre-src", default=""); ap.add_argument("--spl-src", default="")
-ap.add_argument("--backups", default=r"C:\Games\IWD2_Atlas_Backups"); ap.add_argument("--only", default="bif,ext,cre,spl,bcs,dlg,are,2da,lua,manifest")
+ap.add_argument("--backups", default=r"C:\Games\IWD2_Atlas_Backups"); ap.add_argument("--only", default="bif,ext,cre,spl,bcs,dlg,are,2da,ids,lua,manifest")
 ap.add_argument("--report-dir", default=""); a = ap.parse_args()
 only = set(a.only.split(",")); rep = a.report_dir or a.export
 stamp = time.strftime("%Y%m%d_%H%M%S")
@@ -71,6 +71,9 @@ if "are" in only:
 if "2da" in only:
     o = fresh("atlas_2da.db")
     run("2da", [os.path.join(H, "us_2da_parse.py"), "--game", a.game, "--out", o]); swap("atlas_2da.db")
+if "ids" in only:
+    o = fresh("atlas_ids.db")
+    run("ids", [os.path.join(H, "us_ids_parse.py"), "--game", a.game, "--out", o]); swap("atlas_ids.db")
 if "lua" in only:
     o = fresh("atlas_lua.db")
     run("lua", [os.path.join(H, "us_lua_index.py"), "--game", a.game, "--out", o]); swap("atlas_lua.db")

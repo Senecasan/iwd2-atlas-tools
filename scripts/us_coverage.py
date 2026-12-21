@@ -8,7 +8,8 @@ a = ap.parse_args()
 MAP = {"ITM": ("atlas_ext.db", "itm", "resref", "1"), "STO": ("atlas_ext.db", "sto", "resref", "1"),
        "ARE": ("atlas_are.db", "are_file", "res", "err=''"), "CRE": ("atlas_cre.db", "cre", "resref", "1"),
        "SPL": ("atlas_spl.db", "spl", "resref", "1"), "DLG": ("atlas_dlg.db", "dlg_file", "res", "err=''"),
-       "BCS": ("atlas_bcs.db", "bcs_script", "res", "err=''"), "2DA": ("atlas_2da.db", "da_file", "res", "1")}
+       "BCS": ("atlas_bcs.db", "bcs_script", "res", "err=''"), "2DA": ("atlas_2da.db", "da_file", "res", "1"),
+       "IDS": ("atlas_ids.db", "ids_file", "res", "err=''")}
 def opendb(n):
     p = os.path.join(a.dir, n)
     return sqlite3.connect("file:%s?mode=ro" % p.replace("\\", "/"), uri=True) if os.path.exists(p) else None
