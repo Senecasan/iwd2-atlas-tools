@@ -55,6 +55,8 @@ _up = os.path.join(a.dir, "atlas_lua.db")
 if os.path.isfile(_up): db.execute("attach database ? as u", ("file:%s?mode=ro" % _up.replace("\\", "/"),))  # Lua: u.lua_file/lua_func/lua_hook
 _gp = os.path.join(a.dir, "atlas_2da.db")
 if os.path.isfile(_gp): db.execute("attach database ? as g", ("file:%s?mode=ro" % _gp.replace("\\", "/"),))  # 2DA игры: g.da_file/da_cell
+_xp = os.path.join(a.dir, "atlas_ids.db")
+if os.path.isfile(_xp): db.execute("attach database ? as x", ("file:%s?mode=ro" % _xp.replace("\\", "/"),))  # IDS игры: x.ids_file/ids_sym
 if HAS_DLG: db.execute("attach database ? as d", ("file:%s?mode=ro" % _dp.replace("\\", "/"),))  # разбор DLG: d.dlg_file/dlg_state/dlg_trans/dlg_ref
 if HAS_BCS: db.execute("attach database ? as k", ("file:%s?mode=ro" % _kp.replace("\\", "/"),))  # разбор BCS: k.bcs_script/bcs_cond/bcs_act/bcs_ref
 db.executescript("""
